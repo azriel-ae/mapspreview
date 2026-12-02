@@ -13,6 +13,8 @@ use Placefolio\Services\GooglePlacesPhotoProvider;
 use Placefolio\Services\LocationResolver;
 use Placefolio\Services\MonthlyPlacesApiQuota;
 use Placefolio\Services\ProviderRegistry;
+use Placefolio\Services\WikimediaCommonsClient;
+use Placefolio\Services\WikimediaCommonsPhotoProvider;
 use Throwable;
 
 final class LocationController
@@ -96,35 +98,67 @@ final class LocationController
 
     private function loadPhotoAssets(array $location): array
     {
-        $this->providerNotice = 'Google Places belum diaktifkan. Foto Google hanya dimuat melalui API resmi setelah operator mengatur API key, billing, dan batas pemakaian.';
-        if (!filter_var(Database::env('GOOGLE_PLACES_ENABLED', 'false'), FILTER_VALIDATE_BOOL)) return [];
-        $apiKey = Database::env('GOOGLE_PLACES_API_KEY', '') ?? '';
-        $monthlyLimit = (int) (Database::env('GOOGLE_PLACES_MONTHLY_API_REQUEST_LIMIT', '0') ?? '0');
-        if ($apiKey === '' || $monthlyLimit < 1) {
-            $this->providerNotice = 'Integrasi belum berjalan: atur API key dan batas permintaan API bulanan lebih dari nol. Default aplikasi tetap tanpa permintaan Google.';
-            return [];
+        $notices = [];
+        $providers = [];
+        $commons = new WikimediaCommonsPhotoProvider(new WikimediaCommonsClient());
+        $hasCoordinates = is_numeric($location['latitude'] ?? null) && is_numeric($location['longitude'] ?? null);
+        if (!$hasCoordinates || $this->reserveCommonsSearch()) {
+            $providers[] = $commons;
+        } else {
+            $notices[] = 'Batas pencarian Wikimedia Commons per sesi tercapai. Tunggu satu menit sebelum mencoba lagi.';
         }
-        if (!Database::configured()) {
-            $this->providerNotice = 'Integrasi Google Places berhenti karena basis data untuk penghitung kuota belum dikonfigurasi.';
-            return [];
+
+        $googleEnabled = filter_var(Database::env('GOOGLE_PLACES_ENABLED', 'false'), FILTER_VALIDATE_BOOL);
+        if (!$googleEnabled) {
+            $notices[] = 'Google Places tetap nonaktif; pencarian Commons tidak membutuhkan akun, API key, atau billing Google.';
+        } else {
+            $apiKey = Database::env('GOOGLE_PLACES_API_KEY', '') ?? '';
+            $monthlyLimit = (int) (Database::env('GOOGLE_PLACES_MONTHLY_API_REQUEST_LIMIT', '0') ?? '0');
+            if ($apiKey === '' || $monthlyLimit < 1) {
+                $notices[] = 'Integrasi Google Places belum berjalan: atur API key dan batas permintaan bulanan lebih dari nol.';
+            } elseif (!Database::configured()) {
+                $notices[] = 'Google Places berhenti karena basis data untuk penghitung kuota belum dikonfigurasi.';
+            } else {
+                try {
+                    $db = Database::connection();
+                    $quota = new MonthlyPlacesApiQuota($db, min($monthlyLimit, 100000));
+                    $maxPhotos = max(1, min(10, (int) (Database::env('GOOGLE_PLACES_MAX_PHOTOS_PER_PLACE', '3') ?? '3')));
+                    $google = new GooglePlacesPhotoProvider(
+                        new GooglePlacesPhotoClient($apiKey),
+                        static fn (): bool => $quota->reserve(),
+                        $maxPhotos,
+                        true,
+                    );
+                    $providers[] = $google;
+                } catch (Throwable $error) {
+                    error_log('Placefolio Places API setup error: ' . $error->getMessage());
+                    $notices[] = 'Foto Google belum dapat dimuat karena konfigurasi atau basis data belum siap.';
+                }
+            }
         }
-        try {
-            $db = Database::connection();
-            $quota = new MonthlyPlacesApiQuota($db, min($monthlyLimit, 100000));
-            $maxPhotos = max(1, min(10, (int) (Database::env('GOOGLE_PLACES_MAX_PHOTOS_PER_PLACE', '3') ?? '3')));
-            $provider = new GooglePlacesPhotoProvider(
-                new GooglePlacesPhotoClient($apiKey),
-                static fn (): bool => $quota->reserve(),
-                $maxPhotos,
-                true,
-            );
-            $assets = (new ProviderRegistry([$provider]))->search($location);
-            $this->providerNotice = $provider->notice();
-            return $assets;
-        } catch (Throwable $error) {
-            error_log('Placefolio Places API setup error: ' . $error->getMessage());
-            $this->providerNotice = 'Foto Google belum dapat dimuat karena konfigurasi atau basis data belum siap.';
-            return [];
+
+        $assets = (new ProviderRegistry($providers))->search($location);
+        if (in_array($commons, $providers, true) && $commons->notice() !== '') $notices[] = $commons->notice();
+        foreach ($providers as $provider) {
+            if ($provider instanceof GooglePlacesPhotoProvider && $provider->notice() !== '') $notices[] = $provider->notice();
         }
+        $this->providerNotice = implode(' ', array_values(array_unique(array_filter($notices))));
+        return $assets;
+    }
+
+    private function reserveCommonsSearch(): bool
+    {
+        SessionManager::start();
+        $now = time();
+        $history = $_SESSION['commons_search_times'] ?? [];
+        if (!is_array($history)) $history = [];
+        $history = array_values(array_filter($history, static fn ($time): bool => is_int($time) && $time > $now - 60));
+        if (count($history) >= 6) {
+            $_SESSION['commons_search_times'] = $history;
+            return false;
+        }
+        $history[] = $now;
+        $_SESSION['commons_search_times'] = $history;
+        return true;
     }
 }
