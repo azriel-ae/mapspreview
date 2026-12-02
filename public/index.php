@@ -42,6 +42,14 @@ try {
         $controller->gallery();
         return;
     }
+    if ($method === 'GET' && $path === '/terms') {
+        require dirname(__DIR__) . '/app/Views/terms.php';
+        return;
+    }
+    if ($method === 'GET' && $path === '/privacy') {
+        require dirname(__DIR__) . '/app/Views/privacy.php';
+        return;
+    }
     if ($method !== 'GET' && $method !== 'POST') {
         header('Allow: GET, POST');
         http_response_code(405);

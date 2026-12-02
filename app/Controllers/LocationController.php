@@ -8,12 +8,17 @@ use Placefolio\Core\RateLimiter;
 use Placefolio\Core\Security;
 use Placefolio\Core\SessionManager;
 use Placefolio\Repositories\ProjectRepository;
+use Placefolio\Services\GooglePlacesPhotoClient;
+use Placefolio\Services\GooglePlacesPhotoProvider;
 use Placefolio\Services\LocationResolver;
+use Placefolio\Services\MonthlyPlacesApiQuota;
 use Placefolio\Services\ProviderRegistry;
 use Throwable;
 
 final class LocationController
 {
+    private string $providerNotice = '';
+
     public function home(?string $error = null, int $status = 200): void
     {
         http_response_code($status);
@@ -56,8 +61,8 @@ final class LocationController
                 return;
             }
         }
-        $providerRegistry = new ProviderRegistry();
-        $assets = $providerRegistry->search($location);
+        $assets = $this->loadPhotoAssets($location);
+        $providerNotice = $this->providerNotice;
         $csrfToken = Security::csrfToken();
         $pageTitle = 'Galeri lokasi — Placefolio';
         require dirname(__DIR__) . '/Views/gallery.php';
@@ -78,14 +83,48 @@ final class LocationController
             }
             $projectId = $id;
             $persistenceAvailable = true;
-            $providerRegistry = new ProviderRegistry();
-            $assets = $providerRegistry->search($location);
+            $assets = $this->loadPhotoAssets($location);
+            $providerNotice = $this->providerNotice;
             $csrfToken = Security::csrfToken();
             $pageTitle = 'Galeri lokasi — Placefolio';
             require dirname(__DIR__) . '/Views/gallery.php';
         } catch (Throwable $e) {
             error_log('Placefolio project read error: ' . $e->getMessage());
             $this->home('Proyek sementara tidak dapat dibuka saat ini.', 503);
+        }
+    }
+
+    private function loadPhotoAssets(array $location): array
+    {
+        $this->providerNotice = 'Google Places belum diaktifkan. Foto Google hanya dimuat melalui API resmi setelah operator mengatur API key, billing, dan batas pemakaian.';
+        if (!filter_var(Database::env('GOOGLE_PLACES_ENABLED', 'false'), FILTER_VALIDATE_BOOL)) return [];
+        $apiKey = Database::env('GOOGLE_PLACES_API_KEY', '') ?? '';
+        $monthlyLimit = (int) (Database::env('GOOGLE_PLACES_MONTHLY_API_REQUEST_LIMIT', '0') ?? '0');
+        if ($apiKey === '' || $monthlyLimit < 1) {
+            $this->providerNotice = 'Integrasi belum berjalan: atur API key dan batas permintaan API bulanan lebih dari nol. Default aplikasi tetap tanpa permintaan Google.';
+            return [];
+        }
+        if (!Database::configured()) {
+            $this->providerNotice = 'Integrasi Google Places berhenti karena basis data untuk penghitung kuota belum dikonfigurasi.';
+            return [];
+        }
+        try {
+            $db = Database::connection();
+            $quota = new MonthlyPlacesApiQuota($db, min($monthlyLimit, 100000));
+            $maxPhotos = max(1, min(10, (int) (Database::env('GOOGLE_PLACES_MAX_PHOTOS_PER_PLACE', '3') ?? '3')));
+            $provider = new GooglePlacesPhotoProvider(
+                new GooglePlacesPhotoClient($apiKey),
+                static fn (): bool => $quota->reserve(),
+                $maxPhotos,
+                true,
+            );
+            $assets = (new ProviderRegistry([$provider]))->search($location);
+            $this->providerNotice = $provider->notice();
+            return $assets;
+        } catch (Throwable $error) {
+            error_log('Placefolio Places API setup error: ' . $error->getMessage());
+            $this->providerNotice = 'Foto Google belum dapat dimuat karena konfigurasi atau basis data belum siap.';
+            return [];
         }
     }
 }

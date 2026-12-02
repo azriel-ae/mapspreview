@@ -30,19 +30,30 @@ $title = $location['display_name'] ?? null;
     <div class="empty-illustration" aria-hidden="true"><span class="photo-frame frame-back"></span><span class="photo-frame frame-front"><i></i><b></b></span><span class="empty-spark spark-a">✳</span><span class="empty-spark spark-b">✳</span></div>
     <p class="eyebrow">BELUM ADA SUMBER FOTO</p>
     <h2 id="empty-title">Ruang ini siap, sumbernya belum.</h2>
-    <p>Placefolio tidak mengambil foto review Google Maps secara otomatis. Galeri akan terisi hanya setelah sumber foto yang sah dikonfigurasi, dengan atribusi dan izin yang jelas.</p>
+    <p><?= Security::escape($providerNotice ?? 'Belum ada sumber foto aktif. Foto hanya ditampilkan melalui sumber yang sah dan berizin.') ?></p>
     <a class="text-link" href="<?= Security::escape($location['canonical_url'] ?? $location['submitted_url'] ?? '/') ?>" target="_blank" rel="noopener noreferrer">Buka lokasi di Google Maps <span aria-hidden="true">↗</span></a>
     <p class="permission-note">Tidak ada tombol unduh karena belum ada foto yang hak unduhnya terverifikasi.</p>
   </section>
   <?php else: ?>
   <section class="media-grid" aria-label="Foto lokasi">
     <?php foreach ($assets as $asset): ?>
-      <article class="media-item"><img src="<?= Security::escape($asset['preview_url']) ?>" alt="Foto dari <?= Security::escape($asset['source']) ?>" loading="lazy"><p><?= Security::escape($asset['attribution']) ?></p><?php if (!empty($asset['download_eligible'])): ?><a href="/media/<?= Security::escape($asset['id'] ?? '') ?>/download">Unduh foto</a><?php else: ?><span class="permission-note">Unduh tidak diizinkan</span><?php endif; ?></article>
+      <article class="media-item">
+        <img src="<?= Security::escape($asset['preview_url']) ?>" alt="Foto dari <?= Security::escape($asset['source']) ?>" loading="lazy">
+        <div class="photo-attribution"><a href="https://maps.google.com" target="_blank" rel="noopener noreferrer" translate="no">Google Maps</a>
+          <?php foreach (($asset['author_attributions'] ?? []) as $author): ?>
+            <span class="photo-author">
+              <?php if (!empty($author['photo_uri'])): ?><img src="<?= Security::escape($author['photo_uri']) ?>" alt="" loading="lazy"><?php endif; ?>
+              <?php if (!empty($author['uri'])): ?><a href="<?= Security::escape($author['uri']) ?>" target="_blank" rel="noopener noreferrer"><?= Security::escape($author['display_name'] ?? 'Kontributor') ?></a><?php else: ?><span><?= Security::escape($author['display_name'] ?? 'Kontributor') ?></span><?php endif; ?>
+            </span>
+          <?php endforeach; ?>
+        </div>
+        <p class="permission-note">Pratinjau saja · tidak dapat diunduh atau disimpan ulang</p>
+      </article>
     <?php endforeach; ?>
   </section>
   <?php endif; ?>
-  <details class="source-details"><summary>Detail sumber dan batasan</summary><p>Tautan hanya diparsing secara lokal; Placefolio tidak mengunjungi tautan untuk mengambil foto. Preview tidak otomatis memberikan hak untuk menyimpan atau mengunduh.</p><p><a href="<?= Security::escape($location['submitted_url'] ?? '#') ?>" target="_blank" rel="noopener noreferrer">Tautan yang dikirim</a></p></details>
+  <details class="source-details"><summary>Detail sumber dan batasan</summary><p>Tautan Maps diparsing secara lokal; Placefolio tidak melakukan scraping atau mengikuti short link. Jika operator mengaktifkan Places API, foto diminta dari endpoint resmi dan hanya ditampilkan sebagai pratinjau beratribusi. Tidak semua foto yang tampak di Google Maps dijamin tersedia lewat API.</p><p><a href="<?= Security::escape($location['submitted_url'] ?? '#') ?>" target="_blank" rel="noopener noreferrer">Tautan yang dikirim</a></p></details>
 </main>
-<footer class="site-footer"><span>© <?= date('Y') ?> Placefolio</span><span>Hak penggunaan selalu didahulukan.</span></footer>
+<footer class="site-footer"><span>© <?= date('Y') ?> Placefolio</span><span><a href="/terms">Syarat penggunaan</a> · <a href="/privacy">Kebijakan privasi</a></span></footer>
 </body>
 </html>

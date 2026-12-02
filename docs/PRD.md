@@ -11,7 +11,9 @@ Let a visitor submit a Google Maps link, resolve only information embedded in th
 5. Enable an individual download only when provider metadata records an explicit eligible permission.
 
 ## MVP boundaries
-The first milestone provides URL parsing, validation, session/workspace/project persistence, the empty gallery state, schema and security scaffolding. Google Maps photo retrieval is deliberately not implemented: there is no supplied Google API key or separate licensed source, and public visibility is not permission to download. Short links are recognized but never fetched/expanded. No ZIP, login, user accounts, billing, paid services, or background worker are enabled.
+Placefolio never scrapes the Maps website, follows short links, or bypasses a login, CAPTCHA, or rate limit. The optional Google Places API provider uses only official API endpoints and remains disabled by default. It requests photos only when a Place ID is available, returns a small on-demand set, displays Google Maps and author attribution, and never stores or downloads the photo bytes. Returned photos are not guaranteed to match every image visible in Google Maps. Enabling the provider requires an API key and an active Google Cloud billing account; a local per-month request limit is mandatory but cannot see usage from other projects on the same billing account. No request is sent until the operator explicitly enables the provider and sets a positive cap.
+
+Short links are recognized but never fetched/expanded. No user login, Google sign-in, ZIP, bulk photo download, or paid API request is enabled by default. A cleanup CLI is available and requires host scheduling before automatic cleanup is active.
 
 ## Acceptance
 - Full Maps links with coordinates, Place IDs and search queries are parsed.

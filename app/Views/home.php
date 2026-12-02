@@ -46,6 +46,6 @@ use Placefolio\Core\Security;
     <p class="quiet-note">Tanpa login. Tanpa scraping. Tanpa janji foto yang tidak tersedia.</p>
   </aside>
 </main>
-<footer class="site-footer"><span>© <?= date('Y') ?> Placefolio</span><span>Dibangun dengan menghormati sumber asli.</span></footer>
+<footer class="site-footer"><span>© <?= date('Y') ?> Placefolio</span><span><a href="/terms">Syarat penggunaan</a> · <a href="/privacy">Kebijakan privasi</a></span></footer>
 </body>
 </html>

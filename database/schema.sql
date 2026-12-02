@@ -1,6 +1,3 @@
-CREATE DATABASE IF NOT EXISTS placefolio CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
-USE placefolio;
-
 CREATE TABLE anonymous_sessions (
   id BINARY(16) PRIMARY KEY,
   session_hash CHAR(64) NOT NULL UNIQUE,
@@ -99,6 +96,14 @@ CREATE TABLE api_usage (
   CONSTRAINT fk_usage_session FOREIGN KEY (session_id) REFERENCES anonymous_sessions(id) ON DELETE SET NULL,
   INDEX idx_usage_route_time (route, occurred_at),
   INDEX idx_usage_session_time (session_id, occurred_at)
+) ENGINE=InnoDB;
+
+CREATE TABLE provider_monthly_usage (
+  provider_code VARCHAR(80) NOT NULL,
+  month_start DATE NOT NULL,
+  requests_reserved INT UNSIGNED NOT NULL DEFAULT 0,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (provider_code, month_start)
 ) ENGINE=InnoDB;
 
 CREATE TABLE storage_usage (
