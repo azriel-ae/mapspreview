@@ -1,0 +1,3 @@
+<?php
+use Placefolio\Core\Security;
+?><!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title><?= (int) ($status ?? 500) ?> — Placefolio</title><link rel="stylesheet" href="/assets/app.css"></head><body><header class="site-header"><a class="brand" href="/"><span class="brand-mark">P</span><span>placefolio</span></a></header><main class="error-shell"><p class="eyebrow">ADA YANG TIDAK BERES</p><h1><?= (int) ($status ?? 500) ?></h1><p><?= Security::escape($message ?? 'Permintaan belum dapat diproses.') ?></p><a class="text-link" href="/">Kembali ke beranda</a></main></body></html>

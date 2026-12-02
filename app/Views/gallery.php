@@ -1,0 +1,48 @@
+<?php
+use Placefolio\Core\Security;
+$location = $location ?? [];
+$title = $location['display_name'] ?? null;
+?><!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f7f7f3">
+  <title><?= Security::escape($pageTitle ?? 'Galeri lokasi — Placefolio') ?></title>
+  <link rel="stylesheet" href="/assets/app.css">
+</head>
+<body>
+<header class="site-header"><a class="brand" href="/" aria-label="Placefolio beranda"><span class="brand-mark" aria-hidden="true">P</span><span>placefolio</span></a><a class="back-link" href="/">← Lokasi baru</a></header>
+<main class="gallery-shell">
+  <nav class="breadcrumbs" aria-label="Breadcrumb"><a href="/">Placefolio</a><span>/</span><span>Galeri lokasi</span></nav>
+  <section class="location-heading">
+    <p class="eyebrow"><span class="eyebrow-line"></span> RUANG KURASI SEMENTARA</p>
+    <h1><?= Security::escape($title ?: 'Lokasi dari Google Maps') ?></h1>
+    <p class="location-summary"><?= Security::escape($location['message'] ?? 'Informasi lokasi berhasil dibaca dari tautan.') ?></p>
+    <div class="location-tags">
+      <?php if (!empty($location['latitude']) && !empty($location['longitude'])): ?><span><?= Security::escape((string) $location['latitude']) ?>, <?= Security::escape((string) $location['longitude']) ?></span><?php endif; ?>
+      <?php if (!empty($location['place_id'])): ?><span>Place ID terdeteksi</span><?php endif; ?>
+      <span><?= !empty($persistenceAvailable) ? 'Tersimpan sementara • 7 hari' : 'Pratinjau sesi ini saja • database belum dikonfigurasi' ?></span>
+    </div>
+  </section>
+  <section class="gallery-toolbar"><div><p class="eyebrow">GALERI</p><h2><?= count($assets ?? []) ?> foto tersedia</h2></div><span class="source-label">SUMBER TERVERIFIKASI</span></section>
+  <?php if (empty($assets)): ?>
+  <section class="empty-gallery" aria-labelledby="empty-title">
+    <div class="empty-illustration" aria-hidden="true"><span class="photo-frame frame-back"></span><span class="photo-frame frame-front"><i></i><b></b></span><span class="empty-spark spark-a">✳</span><span class="empty-spark spark-b">✳</span></div>
+    <p class="eyebrow">BELUM ADA SUMBER FOTO</p>
+    <h2 id="empty-title">Ruang ini siap, sumbernya belum.</h2>
+    <p>Placefolio tidak mengambil foto review Google Maps secara otomatis. Galeri akan terisi hanya setelah sumber foto yang sah dikonfigurasi, dengan atribusi dan izin yang jelas.</p>
+    <a class="text-link" href="<?= Security::escape($location['canonical_url'] ?? $location['submitted_url'] ?? '/') ?>" target="_blank" rel="noopener noreferrer">Buka lokasi di Google Maps <span aria-hidden="true">↗</span></a>
+    <p class="permission-note">Tidak ada tombol unduh karena belum ada foto yang hak unduhnya terverifikasi.</p>
+  </section>
+  <?php else: ?>
+  <section class="media-grid" aria-label="Foto lokasi">
+    <?php foreach ($assets as $asset): ?>
+      <article class="media-item"><img src="<?= Security::escape($asset['preview_url']) ?>" alt="Foto dari <?= Security::escape($asset['source']) ?>" loading="lazy"><p><?= Security::escape($asset['attribution']) ?></p><?php if (!empty($asset['download_eligible'])): ?><a href="/media/<?= Security::escape($asset['id'] ?? '') ?>/download">Unduh foto</a><?php else: ?><span class="permission-note">Unduh tidak diizinkan</span><?php endif; ?></article>
+    <?php endforeach; ?>
+  </section>
+  <?php endif; ?>
+  <details class="source-details"><summary>Detail sumber dan batasan</summary><p>Tautan hanya diparsing secara lokal; Placefolio tidak mengunjungi tautan untuk mengambil foto. Preview tidak otomatis memberikan hak untuk menyimpan atau mengunduh.</p><p><a href="<?= Security::escape($location['submitted_url'] ?? '#') ?>" target="_blank" rel="noopener noreferrer">Tautan yang dikirim</a></p></details>
+</main>
+<footer class="site-footer"><span>© <?= date('Y') ?> Placefolio</span><span>Hak penggunaan selalu didahulukan.</span></footer>
+</body>
+</html>
