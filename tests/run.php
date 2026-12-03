@@ -8,6 +8,7 @@ spl_autoload_register(static function (string $class): void {
     if (is_file($file)) require $file;
 });
 
+use Placefolio\Controllers\LocationController;
 use Placefolio\Services\LocationResolver;
 use Placefolio\Services\GooglePlacesPhotoClient;
 use Placefolio\Services\GooglePlacesPhotoProvider;
@@ -148,6 +149,17 @@ $assert(str_contains($noCoordinateCommons->notice(), 'tidak menyertakan koordina
 $throttledCommons = new WikimediaCommonsPhotoProvider(new WikimediaCommonsClient(static fn (string $url, array $headers): array => ['error' => ['code' => 'ratelimited']]));
 $assert($throttledCommons->search(['latitude' => 37.78918, 'longitude' => -122.40335]) === [], 'Commons API errors fail closed without assets');
 $assert(str_contains($throttledCommons->notice(), 'sedang membatasi'), 'Commons rate-limit response explains the retry condition');
+
+$_ENV['GOOGLE_PLACES_ENABLED'] = 'true';
+$_ENV['GOOGLE_PLACES_API_KEY'] = '';
+$_ENV['GOOGLE_PLACES_MONTHLY_API_REQUEST_LIMIT'] = '0';
+$googleOnlyController = new LocationController();
+$loadPhotoAssets = new ReflectionMethod(LocationController::class, 'loadPhotoAssets');
+$googleOnlyAssets = $loadPhotoAssets->invoke($googleOnlyController, ['latitude' => 37.5665, 'longitude' => 126.978]);
+$noticeProperty = new ReflectionProperty(LocationController::class, 'providerNotice');
+$googleOnlyNotice = $noticeProperty->getValue($googleOnlyController);
+$assert($googleOnlyAssets === [] && str_contains($googleOnlyNotice, 'API key'), 'Google-only mode without an API key returns an explanatory empty state');
+$assert(!isset($_SESSION['commons_search_times']), 'Google-only mode never starts or reserves a Commons search');
 
 if ($failures !== []) {
     fwrite(STDERR, 'FAIL (' . count($failures) . '/' . $tests . '): ' . implode('; ', $failures) . PHP_EOL);

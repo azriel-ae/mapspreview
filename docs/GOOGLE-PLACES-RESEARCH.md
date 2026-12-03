@@ -4,7 +4,7 @@ Checked against official Google documentation on 2026-12-02. This note is a prod
 
 ## What the official photo service supports
 
-Places Photo (New) serves photos from the Places database. Photo resource names are obtained from Place Details, Nearby Search, or Text Search. Place Photos can return an image or, with `skipHttpRedirect=true`, a JSON object containing a `photoUri`. A photo request needs a resource name and a maximum width or height from 1 to 4,800 px. Google warns that loading all photos for a place simultaneously can result in HTTP 429 and recommends on-demand loading. Places API requests require a response field mask. Placefolio deliberately requests only `id,photos`, and only when the submitted URL already yields a valid Place ID. [1] [2]
+Places Photo (New) serves photos from the Places database. Photo resource names are obtained from Place Details, Nearby Search, or Text Search. Place Photos can return an image or, with `skipHttpRedirect=true`, a JSON object containing a `photoUri`. A photo request needs a resource name and a maximum width or height from 1 to 4,800 px. Google warns that loading all photos for a place simultaneously can result in HTTP 429 and recommends on-demand loading. Places API requests require a response field mask. Placefolio deliberately requests only `id,photos`, and only when the submitted URL already yields a valid Place ID. This is the Place Photos field, not a guarantee that every image a customer attached to a review in Maps will be returned. [1] [2]
 
 ## Attribution, storage, and downloads
 

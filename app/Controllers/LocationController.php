@@ -100,18 +100,20 @@ final class LocationController
     {
         $notices = [];
         $providers = [];
-        $commons = new WikimediaCommonsPhotoProvider(new WikimediaCommonsClient());
-        $hasCoordinates = is_numeric($location['latitude'] ?? null) && is_numeric($location['longitude'] ?? null);
-        if (!$hasCoordinates || $this->reserveCommonsSearch()) {
-            $providers[] = $commons;
-        } else {
-            $notices[] = 'Batas pencarian Wikimedia Commons per sesi tercapai. Tunggu satu menit sebelum mencoba lagi.';
+        $googleEnabled = filter_var(Database::env('GOOGLE_PLACES_ENABLED', 'false'), FILTER_VALIDATE_BOOL);
+        $commons = null;
+        if (!$googleEnabled) {
+            $commons = new WikimediaCommonsPhotoProvider(new WikimediaCommonsClient());
+            $hasCoordinates = is_numeric($location['latitude'] ?? null) && is_numeric($location['longitude'] ?? null);
+            if (!$hasCoordinates || $this->reserveCommonsSearch()) {
+                $providers[] = $commons;
+            } else {
+                $notices[] = 'Batas pencarian Wikimedia Commons per sesi tercapai. Tunggu satu menit sebelum mencoba lagi.';
+            }
+            $notices[] = 'Google Places tetap nonaktif; pencarian Commons tidak membutuhkan akun, API key, atau billing Google.';
         }
 
-        $googleEnabled = filter_var(Database::env('GOOGLE_PLACES_ENABLED', 'false'), FILTER_VALIDATE_BOOL);
-        if (!$googleEnabled) {
-            $notices[] = 'Google Places tetap nonaktif; pencarian Commons tidak membutuhkan akun, API key, atau billing Google.';
-        } else {
+        if ($googleEnabled) {
             $apiKey = Database::env('GOOGLE_PLACES_API_KEY', '') ?? '';
             $monthlyLimit = (int) (Database::env('GOOGLE_PLACES_MONTHLY_API_REQUEST_LIMIT', '0') ?? '0');
             if ($apiKey === '' || $monthlyLimit < 1) {
@@ -138,7 +140,7 @@ final class LocationController
         }
 
         $assets = (new ProviderRegistry($providers))->search($location);
-        if (in_array($commons, $providers, true) && $commons->notice() !== '') $notices[] = $commons->notice();
+        if ($commons instanceof WikimediaCommonsPhotoProvider && in_array($commons, $providers, true) && $commons->notice() !== '') $notices[] = $commons->notice();
         foreach ($providers as $provider) {
             if ($provider instanceof GooglePlacesPhotoProvider && $provider->notice() !== '') $notices[] = $provider->notice();
         }
