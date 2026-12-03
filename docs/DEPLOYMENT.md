@@ -14,14 +14,14 @@ Placefolio is a PHP 8.3+ application using PDO MySQL and mbstring. Run it on a m
 3. Create the application database and a user limited to that database. For a local MySQL server that accepts TCP connections on `127.0.0.1`, an administrator can run:
 
    ```sql
-   CREATE DATABASE placefolio CHARACTER SET utf8mb4;
-   CREATE USER 'placefolio'@'127.0.0.1' IDENTIFIED BY 'replace-with-a-long-random-password';
-   GRANT SELECT, INSERT, UPDATE, DELETE, CREATE ON placefolio.* TO 'placefolio'@'127.0.0.1';
+   CREATE DATABASE maps CHARACTER SET utf8mb4;
+   CREATE USER 'maps_app'@'127.0.0.1' IDENTIFIED BY 'replace-with-a-long-random-password';
+   GRANT SELECT, INSERT, UPDATE, DELETE, CREATE ON maps.* TO 'maps_app'@'127.0.0.1';
    ```
 
    Use a different password from any administrative account. If PHP connects through a local socket (`DB_HOST=localhost`), create/grant the MySQL user for the corresponding host instead. The `CREATE` privilege is needed by the schema bootstrap; it can be removed after bootstrapping if future schema updates are managed separately.
 
-4. Set `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, and `DB_PASSWORD` in `.env`. Keep `APP_ENV=local` and `APP_SESSION_SECURE=false` for plain HTTP on localhost.
+4. Set `DB_HOST`, `DB_PORT`, `DB_NAME=maps`, `DB_USER=maps_app`, and the same `DB_PASSWORD` you assigned in MySQL. Keep `APP_ENV=local` and `APP_SESSION_SECURE=false` for plain HTTP on localhost.
 5. Validate and create any missing tables, then start the local development server:
 
    ```sh
@@ -34,6 +34,8 @@ Placefolio is a PHP 8.3+ application using PDO MySQL and mbstring. Run it on a m
 
 The schema bootstrap uses `CREATE TABLE IF NOT EXISTS`: it creates absent tables and leaves existing tables unchanged. It is not a versioned migration system and does not upgrade existing table definitions.
 
+phpMyAdmin is optional; Placefolio does not connect to phpMyAdmin and needs no phpMyAdmin URL or login variables. phpMyAdmin is only a browser-based MySQL administration tool. If you use it, sign in with your existing MySQL administrator account and run the SQL above to create `maps` and the limited `maps_app` account. Configure Placefolio with that app account, not the phpMyAdmin administrator/root login. The template uses `maps_app` and a password placeholder; set a strong password in MySQL and put that same value in `.env` before running the app.
+
 ## Environment variables
 
 The app reads process environment variables first, then a `.env` file at the repository root. Do not commit `.env`; it is excluded by `.gitignore`. Never put secrets in browser-side JavaScript.
@@ -43,8 +45,8 @@ The app reads process environment variables first, then a `.env` file at the rep
 | `DATABASE_URL` | No | A `mysql://user:password@host:3306/database?charset=utf8mb4` or `mariadb://...` URL. When non-empty, it overrides `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, and `DB_PASSWORD`. URL-encode special characters in credentials. |
 | `DB_HOST` | Yes, unless `DATABASE_URL` is set | MySQL hostname; use `127.0.0.1` for local TCP or the database hostname supplied by your host. |
 | `DB_PORT` | No | `3306`. |
-| `DB_NAME` | Yes, unless `DATABASE_URL` is set | Placefolio database name. |
-| `DB_USER` | Yes, unless `DATABASE_URL` is set | Application user with privileges only on the Placefolio database. |
+| `DB_NAME` | Yes, unless `DATABASE_URL` is set | `maps` in the supplied example. |
+| `DB_USER` | Yes, unless `DATABASE_URL` is set | `maps_app` in the supplied example; keep its privileges limited to the `maps` database. |
 | `DB_PASSWORD` | Yes, unless `DATABASE_URL` is set | Application database password. |
 | `DB_CHARSET` | No | `utf8mb4`. |
 | `DB_SSL_CA` | No | Path, readable by PHP, to the MySQL server CA certificate when the database host requires TLS. |
@@ -58,7 +60,7 @@ The app reads process environment variables first, then a `.env` file at the rep
 | `GOOGLE_PLACES_MAX_PHOTOS_PER_PLACE` | No | `3`. |
 | `GOOGLE_PLACES_MONTHLY_API_REQUEST_LIMIT` | No | `0`, which blocks Google API requests. Set a positive cap only after reviewing Google billing, quotas, and budgets. |
 
-The app's database user needs `SELECT`, `INSERT`, `UPDATE`, `DELETE`, and `CREATE` during schema bootstrap, restricted to the single application database. No global database privileges are needed. Google billing may apply when its provider is enabled; the local request counter is not a billing-account meter. See the Google Places notes in the main README before enabling it.
+The app's database user needs `SELECT`, `INSERT`, `UPDATE`, `DELETE`, and `CREATE` during schema bootstrap, restricted to the `maps` database. No global database privileges are needed. phpMyAdmin login credentials are not Placefolio environment variables. Google billing may apply when its provider is enabled; the local request counter is not a billing-account meter. See the Google Places notes in the main README before enabling it.
 
 ## Production web server
 

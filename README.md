@@ -13,6 +13,8 @@ Placefolio is a privacy-conscious location-link organizer with a no-key Wikimedi
 
 See [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) for all environment variables, local PHP/MySQL setup, web-server configuration, health checks, and operations. No hosting provider has been selected or provisioned.
 
+phpMyAdmin is optional and is not an application dependency. Placefolio connects directly to MySQL using the `DB_*` settings in `.env`; if you use phpMyAdmin, use it to create the `maps` database and the dedicated `maps_app` user described in the deployment guide. Do not use the phpMyAdmin administrator/root login as the app's database account.
+
 Quick start on a machine with PHP and MySQL already installed:
 
 ```sh
