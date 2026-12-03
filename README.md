@@ -4,26 +4,28 @@ Placefolio is a privacy-conscious location-link organizer with a no-key Wikimedi
 
 ## Requirements
 
-- PHP 8.3+ (PDO, PDO MySQL, and mbstring)
-- MySQL 8+ when persistence is enabled
+- PHP 8.3+ with PDO, PDO MySQL, and mbstring
+- MySQL 8+ for persistence
 - Outbound HTTPS access to Wikimedia Commons for geotag search
-- Docker Engine/Desktop and the Compose plugin for the bundled containerized local setup; alternatively, use a PHP-capable web server with its document root set to `public/` (Apache rewrite rules are included; Nginx users should route missing paths to `public/index.php`)
+- Apache with `mod_rewrite` or Nginx/PHP-FPM, with the web root set to `public/`
 
 ## Local run and deployment readiness
 
-For the full environment-variable reference, Docker Compose startup, direct PHP development run, health check, persistence, and operational notes, see [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md).
+See [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) for all environment variables, local PHP/MySQL setup, web-server configuration, health checks, and operations. No hosting provider has been selected or provisioned.
 
-Quick start with Docker Compose:
+Quick start on a machine with PHP and MySQL already installed:
 
 ```sh
 cp .env.example .env
-# Replace DB_PASSWORD and MYSQL_ROOT_PASSWORD with different long random values.
-docker compose up --build -d
+# Set DB_HOST, DB_PORT, DB_NAME, DB_USER, and DB_PASSWORD in .env.
+php bin/migrate.php --check
+php bin/migrate.php
+php -S 127.0.0.1:8080 -t public public/index.php
 ```
 
-Open `http://127.0.0.1:8080`. The Compose stack uses persistent MySQL and PHP session volumes and runs the idempotent create-missing-tables bootstrap before Apache starts. `docker compose down` preserves volumes; `docker compose down -v` deletes them. The container health endpoint is `/_health`. No permanent hosting target is selected or provisioned.
+Open `http://127.0.0.1:8080`. The PHP built-in server is for local development only. For production, use Apache or Nginx/PHP-FPM with the document root fixed at `public/`, HTTPS enabled, and `APP_SESSION_SECURE=true`. Never publish the repository root, `.env`, `app/`, `database/`, or `storage/` directly.
 
-For local PHP development, configure a MySQL database in `.env`, run `php bin/migrate.php`, then start `php -S 127.0.0.1:8080 -t public public/index.php`. Run dependency-free tests with `php tests/run.php`. The optional MySQL integration test requires a disposable `placefolio_test` database and refuses any other database name.
+Run dependency-free tests with `php tests/run.php`. The optional MySQL integration test requires a disposable database named `placefolio_test` and refuses any other database name. Temporary-workspace cleanup is a separate CLI task; see the deployment guide for scheduling it.
 
 The app fails closed when configured persistence is unavailable. Without database configuration, the resolver can preview a parsed location for the current request, but project persistence, database-backed rate limiting, and Google Places quota accounting are unavailable. In production, `/_health` returns 503 unless the database and core schema are reachable. A separate per-anonymous-session cap limits Commons searches to six per minute; this is not a global API quota. No Google API request is activated by default.
 
