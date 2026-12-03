@@ -5,19 +5,27 @@ Placefolio is a privacy-conscious location-link organizer with a no-key Wikimedi
 ## Requirements
 
 - PHP 8.3+ (PDO, PDO MySQL, and mbstring)
-- MySQL 8+
-- Outbound HTTPS access to Wikimedia Commons for geotag search; a web server with document root set to `public/` (Apache rewrite rules are included; Nginx users should route missing paths to `public/index.php`)
+- MySQL 8+ when persistence is enabled
+- Outbound HTTPS access to Wikimedia Commons for geotag search
+- Docker Engine/Desktop and the Compose plugin for the bundled containerized local setup; alternatively, use a PHP-capable web server with its document root set to `public/` (Apache rewrite rules are included; Nginx users should route missing paths to `public/index.php`)
 
-## Local setup
+## Local run and deployment readiness
 
-1. Copy `.env.example` to `.env` and set database credentials. Set `APP_SESSION_SECURE=true` when serving over HTTPS.
-2. As a database administrator, create the `placefolio` database and least-privilege application user. Select/import the schema into that database, for example `mysql -u placefolio -p placefolio < database/schema.sql`.
-3. Point the web server document root at `public/`; never expose `app/`, `database/`, `.env`, or `storage/` directly.
-4. Start the local development server: `php -S 127.0.0.1:8080 -t public public/index.php`.
-5. Schedule cleanup on the host, for example `15 3 * * * cd /path/to/mapspreview && php bin/cleanup.php`.
-6. Run dependency-free tests: `php tests/run.php`. Optional database integration tests use a disposable MySQL database named `placefolio_test`: set `APP_ENV=test` and `DB_*`, then run `php tests/integration_mysql.php`. The test refuses any other database name and exercises concurrent quota reservations and the cleanup CLI.
+For the full environment-variable reference, Docker Compose startup, direct PHP development run, health check, persistence, and operational notes, see [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md).
 
-The app fails closed when configured persistence is unavailable. Without database configuration, the resolver can preview a parsed location for the current request, but project persistence, database-backed rate limiting, and Google Places quota accounting are unavailable. A separate per-anonymous-session cap limits Commons searches to six per minute; this is not a global API quota. No Google API request is activated by default.
+Quick start with Docker Compose:
+
+```sh
+cp .env.example .env
+# Replace DB_PASSWORD and MYSQL_ROOT_PASSWORD with different long random values.
+docker compose up --build -d
+```
+
+Open `http://127.0.0.1:8080`. The Compose stack uses persistent MySQL and PHP session volumes and runs the idempotent create-missing-tables bootstrap before Apache starts. `docker compose down` preserves volumes; `docker compose down -v` deletes them. The container health endpoint is `/_health`. No permanent hosting target is selected or provisioned.
+
+For local PHP development, configure a MySQL database in `.env`, run `php bin/migrate.php`, then start `php -S 127.0.0.1:8080 -t public public/index.php`. Run dependency-free tests with `php tests/run.php`. The optional MySQL integration test requires a disposable `placefolio_test` database and refuses any other database name.
+
+The app fails closed when configured persistence is unavailable. Without database configuration, the resolver can preview a parsed location for the current request, but project persistence, database-backed rate limiting, and Google Places quota accounting are unavailable. In production, `/_health` returns 503 unless the database and core schema are reachable. A separate per-anonymous-session cap limits Commons searches to six per minute; this is not a global API quota. No Google API request is activated by default.
 
 ## Wikimedia Commons photos (default)
 

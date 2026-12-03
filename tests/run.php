@@ -9,6 +9,7 @@ spl_autoload_register(static function (string $class): void {
 });
 
 use Placefolio\Controllers\LocationController;
+use Placefolio\Core\Database;
 use Placefolio\Services\LocationResolver;
 use Placefolio\Services\GooglePlacesPhotoClient;
 use Placefolio\Services\GooglePlacesPhotoProvider;
@@ -160,6 +161,25 @@ $noticeProperty = new ReflectionProperty(LocationController::class, 'providerNot
 $googleOnlyNotice = $noticeProperty->getValue($googleOnlyController);
 $assert($googleOnlyAssets === [] && str_contains($googleOnlyNotice, 'API key'), 'Google-only mode without an API key returns an explanatory empty state');
 $assert(!isset($_SESSION['commons_search_times']), 'Google-only mode never starts or reserves a Commons search');
+
+$_ENV['DATABASE_URL'] = 'mysql://placefolio:p%40ss%2Fword@db.example:3307/placefolio_test?charset=utf8mb4';
+$assert(Database::configured(), 'DATABASE_URL counts as configured persistence');
+$settingsMethod = new ReflectionMethod(Database::class, 'connectionSettings');
+$dbSettings = $settingsMethod->invoke(null);
+$assert($dbSettings[0] === 'mysql:host=db.example;port=3307;dbname=placefolio_test;charset=utf8mb4', 'DATABASE_URL builds a validated MySQL DSN');
+$assert($dbSettings[1] === 'placefolio' && $dbSettings[2] === 'p@ss/word', 'DATABASE_URL decodes username and password safely');
+$_ENV['TEST_CONFIG_ZERO'] = '0';
+$assert(Database::env('TEST_CONFIG_ZERO') === '0', 'environment values equal to zero are preserved');
+$_ENV['DATABASE_URL'] = 'postgres://user:secret@db.example/placefolio';
+$invalidUrlIsSafe = false;
+try {
+    $settingsMethod->invoke(null);
+} catch (\RuntimeException $error) {
+    $invalidUrlIsSafe = !str_contains($error->getMessage(), 'secret');
+}
+$assert($invalidUrlIsSafe, 'unsupported database URL is rejected without exposing credentials');
+$schema = file_get_contents(dirname(__DIR__) . '/database/schema.sql');
+$assert(is_string($schema) && str_contains($schema, 'CREATE TABLE IF NOT EXISTS') && preg_match('/^CREATE TABLE (?!IF NOT EXISTS)/m', $schema) === 0, 'schema bootstrap only creates missing tables');
 
 if ($failures !== []) {
     fwrite(STDERR, 'FAIL (' . count($failures) . '/' . $tests . '): ' . implode('; ', $failures) . PHP_EOL);

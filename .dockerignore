@@ -1,0 +1,12 @@
+.git
+.env
+.env.*
+!.env.example
+.gitignore
+.dockerignore
+.DS_Store
+storage/*
+!storage/.gitkeep
+vendor/
+node_modules/
+tests/

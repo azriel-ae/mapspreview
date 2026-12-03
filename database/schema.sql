@@ -1,4 +1,4 @@
-CREATE TABLE anonymous_sessions (
+CREATE TABLE IF NOT EXISTS anonymous_sessions (
   id BINARY(16) PRIMARY KEY,
   session_hash CHAR(64) NOT NULL UNIQUE,
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -7,7 +7,7 @@ CREATE TABLE anonymous_sessions (
   INDEX idx_sessions_expiry (expires_at)
 ) ENGINE=InnoDB;
 
-CREATE TABLE temporary_workspaces (
+CREATE TABLE IF NOT EXISTS temporary_workspaces (
   id BINARY(16) PRIMARY KEY,
   anonymous_session_id BINARY(16) NOT NULL,
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -17,7 +17,7 @@ CREATE TABLE temporary_workspaces (
   INDEX idx_workspace_expiry (expires_at)
 ) ENGINE=InnoDB;
 
-CREATE TABLE projects (
+CREATE TABLE IF NOT EXISTS projects (
   id BINARY(16) PRIMARY KEY,
   workspace_id BINARY(16) NOT NULL,
   name VARCHAR(160) NOT NULL,
@@ -28,7 +28,7 @@ CREATE TABLE projects (
   INDEX idx_projects_expiry (expires_at)
 ) ENGINE=InnoDB;
 
-CREATE TABLE project_locations (
+CREATE TABLE IF NOT EXISTS project_locations (
   id BINARY(16) PRIMARY KEY,
   project_id BINARY(16) NOT NULL,
   submitted_url TEXT NOT NULL,
@@ -43,7 +43,7 @@ CREATE TABLE project_locations (
   INDEX idx_location_project (project_id)
 ) ENGINE=InnoDB;
 
-CREATE TABLE media_sources (
+CREATE TABLE IF NOT EXISTS media_sources (
   id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   code VARCHAR(80) NOT NULL UNIQUE,
   display_name VARCHAR(160) NOT NULL,
@@ -52,7 +52,7 @@ CREATE TABLE media_sources (
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB;
 
-CREATE TABLE media_assets (
+CREATE TABLE IF NOT EXISTS media_assets (
   id BINARY(16) PRIMARY KEY,
   project_id BINARY(16) NOT NULL,
   source_id BIGINT UNSIGNED NOT NULL,
@@ -71,7 +71,7 @@ CREATE TABLE media_assets (
   INDEX idx_assets_download (download_eligible, permission_status)
 ) ENGINE=InnoDB;
 
-CREATE TABLE media_collections (
+CREATE TABLE IF NOT EXISTS media_collections (
   id BINARY(16) PRIMARY KEY,
   project_id BINARY(16) NOT NULL,
   name VARCHAR(120) NOT NULL,
@@ -79,7 +79,7 @@ CREATE TABLE media_collections (
   CONSTRAINT fk_collection_project FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
-CREATE TABLE collection_items (
+CREATE TABLE IF NOT EXISTS collection_items (
   collection_id BINARY(16) NOT NULL,
   media_asset_id BINARY(16) NOT NULL,
   added_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -88,7 +88,7 @@ CREATE TABLE collection_items (
   CONSTRAINT fk_item_asset FOREIGN KEY (media_asset_id) REFERENCES media_assets(id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
-CREATE TABLE api_usage (
+CREATE TABLE IF NOT EXISTS api_usage (
   id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   session_id BINARY(16) NULL,
   route VARCHAR(120) NOT NULL,
@@ -98,7 +98,7 @@ CREATE TABLE api_usage (
   INDEX idx_usage_session_time (session_id, occurred_at)
 ) ENGINE=InnoDB;
 
-CREATE TABLE provider_monthly_usage (
+CREATE TABLE IF NOT EXISTS provider_monthly_usage (
   provider_code VARCHAR(80) NOT NULL,
   month_start DATE NOT NULL,
   requests_reserved INT UNSIGNED NOT NULL DEFAULT 0,
@@ -106,7 +106,7 @@ CREATE TABLE provider_monthly_usage (
   PRIMARY KEY (provider_code, month_start)
 ) ENGINE=InnoDB;
 
-CREATE TABLE storage_usage (
+CREATE TABLE IF NOT EXISTS storage_usage (
   id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   workspace_id BINARY(16) NOT NULL,
   bytes_used BIGINT UNSIGNED NOT NULL DEFAULT 0,
@@ -116,7 +116,7 @@ CREATE TABLE storage_usage (
   CONSTRAINT fk_storage_workspace FOREIGN KEY (workspace_id) REFERENCES temporary_workspaces(id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
-CREATE TABLE jobs (
+CREATE TABLE IF NOT EXISTS jobs (
   id BINARY(16) PRIMARY KEY,
   workspace_id BINARY(16) NOT NULL,
   job_type VARCHAR(80) NOT NULL,
@@ -128,7 +128,7 @@ CREATE TABLE jobs (
   INDEX idx_jobs_status_created (status, created_at)
 ) ENGINE=InnoDB;
 
-CREATE TABLE cleanup_jobs (
+CREATE TABLE IF NOT EXISTS cleanup_jobs (
   id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   target_type VARCHAR(48) NOT NULL,
   target_id BINARY(16) NULL,
@@ -137,13 +137,13 @@ CREATE TABLE cleanup_jobs (
   INDEX idx_cleanup_schedule (completed_at, scheduled_at)
 ) ENGINE=InnoDB;
 
-CREATE TABLE system_settings (
+CREATE TABLE IF NOT EXISTS system_settings (
   setting_key VARCHAR(100) PRIMARY KEY,
   setting_value TEXT NOT NULL,
   updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 ) ENGINE=InnoDB;
 
-CREATE TABLE activity_logs (
+CREATE TABLE IF NOT EXISTS activity_logs (
   id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   session_id BINARY(16) NULL,
   action VARCHAR(100) NOT NULL,

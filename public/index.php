@@ -2,8 +2,8 @@
 declare(strict_types=1);
 
 use Placefolio\Controllers\LocationController;
+use Placefolio\Core\Database;
 use Placefolio\Core\Security;
-use Placefolio\Core\SessionManager;
 
 if (PHP_SAPI === 'cli-server') {
     $requestedPath = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/';
@@ -24,11 +24,35 @@ spl_autoload_register(static function (string $class): void {
 });
 
 Security::headers();
-SessionManager::start();
 $method = strtoupper($_SERVER['REQUEST_METHOD'] ?? 'GET');
 $path = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/';
-$controller = new LocationController();
 
+if ($method === 'GET' && $path === '/_health') {
+    header('Content-Type: application/json; charset=utf-8');
+    header('Cache-Control: no-store');
+    try {
+        $databaseConfigured = Database::configured();
+        if (!$databaseConfigured && Database::env('APP_ENV', 'local') === 'production') {
+            http_response_code(503);
+            echo json_encode(['status' => 'unavailable', 'database' => 'not_configured']);
+            return;
+        }
+        if ($databaseConfigured) {
+            Database::connection()->query('SELECT 1 FROM anonymous_sessions LIMIT 0');
+        }
+        echo json_encode([
+            'status' => $databaseConfigured ? 'ok' : 'degraded',
+            'database' => $databaseConfigured ? 'ok' : 'not_configured',
+        ]);
+    } catch (Throwable $error) {
+        error_log('Placefolio health check failed: ' . $error->getMessage());
+        http_response_code(503);
+        echo json_encode(['status' => 'unavailable', 'database' => 'unavailable']);
+    }
+    return;
+}
+
+$controller = new LocationController();
 try {
     if ($method === 'GET' && $path === '/') {
         $controller->home();

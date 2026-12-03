@@ -12,6 +12,9 @@ final class Database
 
     public static function configured(): bool
     {
+        if (self::env('DATABASE_URL') !== null) {
+            return true;
+        }
         return (bool) self::env('DB_NAME') && (bool) self::env('DB_USER');
     }
 
@@ -20,23 +23,102 @@ final class Database
         if (self::$connection instanceof PDO) {
             return self::$connection;
         }
-
         if (!self::configured()) {
             throw new RuntimeException('Database is not configured.');
         }
 
-        $host = self::env('DB_HOST', '127.0.0.1');
-        $port = self::env('DB_PORT', '3306');
-        $name = self::env('DB_NAME');
-        $charset = self::env('DB_CHARSET', 'utf8mb4');
-        $dsn = "mysql:host={$host};port={$port};dbname={$name};charset={$charset}";
-        self::$connection = new PDO($dsn, self::env('DB_USER'), self::env('DB_PASSWORD', ''), [
+        [$dsn, $username, $password, $options] = self::connectionSettings();
+        self::$connection = new PDO($dsn, $username, $password, $options);
+        return self::$connection;
+    }
+
+    /** @return array{0:string,1:string,2:string,3:array<int,mixed>} */
+    private static function connectionSettings(): array
+    {
+        $url = self::env('DATABASE_URL');
+        $query = [];
+        if ($url !== null) {
+            $parts = @parse_url($url);
+            if (!is_array($parts) || !in_array(strtolower((string) ($parts['scheme'] ?? '')), ['mysql', 'mariadb'], true)) {
+                throw new RuntimeException('DATABASE_URL must be a valid mysql:// or mariadb:// URL.');
+            }
+            $rawQuery = [];
+            if (isset($parts['query'])) parse_str((string) $parts['query'], $rawQuery);
+            foreach ($rawQuery as $key => $value) {
+                $normalizedKey = strtolower(str_replace('_', '-', (string) $key));
+                $query[$normalizedKey] = $value;
+            }
+            $unsupported = array_diff(array_keys($query), ['charset', 'ssl-ca', 'ssl-mode']);
+            if ($unsupported !== []) {
+                throw new RuntimeException('DATABASE_URL contains an unsupported option; use DB_SSL_CA for TLS configuration.');
+            }
+
+            $host = (string) ($parts['host'] ?? '');
+            $port = (int) ($parts['port'] ?? 3306);
+            $database = rawurldecode(ltrim((string) ($parts['path'] ?? ''), '/'));
+            $username = rawurldecode((string) ($parts['user'] ?? ''));
+            $password = rawurldecode((string) ($parts['pass'] ?? ''));
+            $charset = (string) ($query['charset'] ?? self::env('DB_CHARSET', 'utf8mb4'));
+            $dsn = self::mysqlDsn($host, $port, $database, $charset);
+            if ($username === '') {
+                throw new RuntimeException('DATABASE_URL must include a database username.');
+            }
+            $sslCa = (string) ($query['ssl-ca'] ?? self::env('DB_SSL_CA', ''));
+            $sslMode = strtolower((string) ($query['ssl-mode'] ?? ''));
+        } else {
+            $host = (string) self::env('DB_HOST', '127.0.0.1');
+            $port = (int) self::env('DB_PORT', '3306');
+            $database = (string) self::env('DB_NAME', '');
+            $username = (string) self::env('DB_USER', '');
+            $password = (string) self::env('DB_PASSWORD', '');
+            $charset = (string) self::env('DB_CHARSET', 'utf8mb4');
+            $dsn = self::mysqlDsn($host, $port, $database, $charset);
+            $sslCa = (string) self::env('DB_SSL_CA', '');
+            $sslMode = '';
+        }
+
+        if (!in_array($sslMode, ['', 'disabled', 'required', 'verify-ca', 'verify-identity'], true)) {
+            throw new RuntimeException('DATABASE_URL specifies an unsupported MySQL TLS mode.');
+        }
+        if ($sslMode !== '' && $sslMode !== 'disabled' && $sslCa === '') {
+            throw new RuntimeException('MySQL TLS is requested but no CA file is configured; set DB_SSL_CA.');
+        }
+        if ($sslMode === 'disabled') $sslCa = '';
+
+        $options = [
             PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
             PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
             PDO::ATTR_EMULATE_PREPARES => false,
             PDO::ATTR_STRINGIFY_FETCHES => false,
-        ]);
-        return self::$connection;
+            PDO::ATTR_TIMEOUT => 5,
+        ];
+        if ($sslCa !== '') {
+            $caAttribute = 'PDO::MYSQL_ATTR_SSL_CA';
+            if (!defined($caAttribute)) {
+                throw new RuntimeException('The PDO MySQL driver does not support configured TLS options.');
+            }
+            $options[constant($caAttribute)] = $sslCa;
+            $verifyAttribute = 'PDO::MYSQL_ATTR_SSL_VERIFY_SERVER_CERT';
+            if (defined($verifyAttribute)) {
+                $verifySetting = self::env('DB_SSL_VERIFY_SERVER_CERT');
+                $verify = in_array($sslMode, ['verify-ca', 'verify-identity'], true)
+                    || ($verifySetting === null ? true : filter_var($verifySetting, FILTER_VALIDATE_BOOL));
+                $options[constant($verifyAttribute)] = $verify;
+            }
+        }
+
+        return [$dsn, $username, $password, $options];
+    }
+
+    private static function mysqlDsn(string $host, int $port, string $database, string $charset): string
+    {
+        if (!preg_match('/^[A-Za-z0-9._:-]+$/', $host)
+            || $port < 1 || $port > 65535
+            || !preg_match('/^[A-Za-z0-9_$-]+$/', $database)
+            || !preg_match('/^[A-Za-z0-9_]+$/', $charset)) {
+            throw new RuntimeException('MySQL connection settings contain an invalid host, port, database, or charset.');
+        }
+        return "mysql:host={$host};port={$port};dbname={$database};charset={$charset}";
     }
 
     public static function env(string $key, ?string $default = null): ?string
@@ -61,7 +143,10 @@ final class Database
                 }
             }
         }
-        $value = $_ENV[$key] ?? $_SERVER[$key] ?? getenv($key) ?: ($values[$key] ?? null);
+
+        $value = $_ENV[$key] ?? $_SERVER[$key] ?? false;
+        if ($value === false) $value = getenv($key);
+        if ($value === false || $value === null) $value = $values[$key] ?? null;
         return $value === null || $value === '' ? $default : (string) $value;
     }
 }
