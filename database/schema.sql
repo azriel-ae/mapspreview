@@ -71,6 +71,19 @@ CREATE TABLE IF NOT EXISTS media_assets (
   INDEX idx_assets_download (download_eligible, permission_status)
 ) ENGINE=InnoDB;
 
+CREATE TABLE IF NOT EXISTS manual_photos (
+  id BINARY(16) PRIMARY KEY,
+  project_id BINARY(16) NOT NULL,
+  storage_key VARCHAR(40) NOT NULL UNIQUE,
+  original_name VARCHAR(255) NOT NULL,
+  mime_type VARCHAR(32) NOT NULL,
+  byte_size INT UNSIGNED NOT NULL,
+  caption VARCHAR(180) NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT fk_manual_photo_project FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE,
+  INDEX idx_manual_photos_project (project_id, created_at)
+) ENGINE=InnoDB;
+
 CREATE TABLE IF NOT EXISTS media_collections (
   id BINARY(16) PRIMARY KEY,
   project_id BINARY(16) NOT NULL,

@@ -66,6 +66,18 @@ try {
         $controller->gallery();
         return;
     }
+    if ($method === 'POST' && $path === '/photos/upload') {
+        $controller->uploadPhoto();
+        return;
+    }
+    if ($method === 'POST' && $path === '/photos/delete') {
+        $controller->deletePhoto();
+        return;
+    }
+    if ($method === 'GET' && $path === '/photos/view') {
+        $controller->servePhoto();
+        return;
+    }
     if ($method === 'GET' && $path === '/terms') {
         require dirname(__DIR__) . '/app/Views/terms.php';
         return;

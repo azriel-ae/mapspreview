@@ -20,7 +20,7 @@ use Placefolio\Core\Security;
   <section class="hero-copy" aria-labelledby="headline">
     <p class="eyebrow"><span class="eyebrow-line"></span> TEMPAT MENJADI CERITA</p>
     <h1 id="headline">Mulai dari sebuah <em>tempat.</em></h1>
-    <p class="hero-description">Tempel tautan Google Maps untuk menyiapkan ruang kurasi foto. Kami hanya menampilkan gambar dari sumber yang jelas dan menghormati izin penggunaannya.</p>
+    <p class="hero-description">Tempel tautan Google Maps untuk membuat ruang kurasi. Placefolio tidak mengambil foto dari Maps; unggah sendiri foto yang kamu miliki atau memang berhak untuk simpan.</p>
     <form class="location-form" method="post" action="/resolve" novalidate>
       <input type="hidden" name="_csrf" value="<?= Security::escape($csrfToken ?? '') ?>">
       <label for="maps-url">Tautan Google Maps</label>
@@ -36,14 +36,14 @@ use Placefolio\Core\Security;
       <div class="steps">
         <div><span class="step-number">01</span><p>Tempel link lokasi</p></div>
         <div><span class="step-number">02</span><p>Tinjau detail yang terbaca</p></div>
-        <div><span class="step-number">03</span><p>Jelajahi sumber yang diizinkan</p></div>
+        <div><span class="step-number">03</span><p>Unggah dan kurasi foto berizin</p></div>
       </div>
     </div>
   </section>
   <aside class="hero-aside" aria-label="Informasi tentang Placefolio">
     <div class="aside-art" aria-hidden="true"><span class="art-ring ring-one"></span><span class="art-ring ring-two"></span><span class="art-pin"><span></span></span><span class="art-coordinate">37°33'59.0"N<br>126°58'41.0"E</span></div>
-    <div class="aside-note"><span class="note-rule"></span><p>Preview bukan berarti izin unduh. Setiap foto harus membawa atribusi dan hak penggunaan yang terverifikasi.</p></div>
-    <p class="quiet-note">Tanpa login. Tanpa scraping. Tanpa janji foto yang tidak tersedia.</p>
+    <div class="aside-note"><span class="note-rule"></span><p>Tautan Maps hanya menjadi referensi lokasi. Foto ditambahkan manual setelah hak untuk menyimpannya dipastikan.</p></div>
+    <p class="quiet-note">Tanpa login. Tanpa API foto. Tanpa scraping.</p>
   </aside>
 </main>
 <footer class="site-footer"><span>© <?= date('Y') ?> Placefolio</span><span><a href="/terms">Syarat penggunaan</a> · <a href="/privacy">Kebijakan privasi</a></span></footer>

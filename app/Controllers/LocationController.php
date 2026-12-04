@@ -7,20 +7,15 @@ use Placefolio\Core\Database;
 use Placefolio\Core\RateLimiter;
 use Placefolio\Core\Security;
 use Placefolio\Core\SessionManager;
+use Placefolio\Repositories\ManualPhotoRepository;
 use Placefolio\Repositories\ProjectRepository;
-use Placefolio\Services\GooglePlacesPhotoClient;
-use Placefolio\Services\GooglePlacesPhotoProvider;
 use Placefolio\Services\LocationResolver;
-use Placefolio\Services\MonthlyPlacesApiQuota;
-use Placefolio\Services\ProviderRegistry;
-use Placefolio\Services\WikimediaCommonsClient;
-use Placefolio\Services\WikimediaCommonsPhotoProvider;
+use Placefolio\Services\ManualPhotoException;
+use Placefolio\Services\ManualPhotoStorage;
 use Throwable;
 
 final class LocationController
 {
-    private string $providerNotice = '';
-
     public function home(?string $error = null, int $status = 200): void
     {
         http_response_code($status);
@@ -48,24 +43,26 @@ final class LocationController
 
         $projectId = null;
         $persistenceAvailable = false;
+        $manualPhotos = [];
         if (Database::configured()) {
             try {
                 $db = Database::connection();
-                if (!RateLimiter::hit($db, SessionManager::tokenHash(), 'location.resolve')) {
+                $sessionHash = SessionManager::tokenHash();
+                if (!RateLimiter::hit($db, $sessionHash, 'location.resolve')) {
                     $this->home('Batas pencarian tercapai. Coba lagi dalam satu menit.', 429);
                     return;
                 }
-                $projectId = (new ProjectRepository($db))->createForSession(SessionManager::tokenHash(), $location);
+                $projectId = (new ProjectRepository($db))->createForSession($sessionHash, $location);
+                $manualPhotos = (new ManualPhotoRepository($db))->listForProject($projectId, $sessionHash);
                 $persistenceAvailable = true;
-            } catch (Throwable $e) {
-                error_log('Placefolio persistence error: ' . $e->getMessage());
+            } catch (Throwable $error) {
+                error_log('Placefolio persistence error: ' . $error->getMessage());
                 $this->home('Penyimpanan sesi belum siap. Periksa konfigurasi basis data, lalu coba lagi.', 503);
                 return;
             }
         }
-        $assets = $this->loadPhotoAssets($location);
-        $providerNotice = $this->providerNotice;
         $csrfToken = Security::csrfToken();
+        $uploadMessage = null;
         $pageTitle = 'Galeri lokasi — Placefolio';
         require dirname(__DIR__) . '/Views/gallery.php';
     }
@@ -78,89 +75,188 @@ final class LocationController
             return;
         }
         try {
-            $location = (new ProjectRepository(Database::connection()))->findLocation($id, SessionManager::tokenHash());
+            $db = Database::connection();
+            $sessionHash = SessionManager::tokenHash();
+            $location = (new ProjectRepository($db))->findLocation($id, $sessionHash);
             if ($location === null) {
                 $this->home('Proyek tidak ditemukan atau sesi ini tidak memiliki akses.', 404);
                 return;
             }
             $projectId = $id;
+            $manualPhotos = (new ManualPhotoRepository($db))->listForProject($projectId, $sessionHash);
             $persistenceAvailable = true;
-            $assets = $this->loadPhotoAssets($location);
-            $providerNotice = $this->providerNotice;
             $csrfToken = Security::csrfToken();
+            $uploadMessage = $this->consumeFlashMessage();
             $pageTitle = 'Galeri lokasi — Placefolio';
             require dirname(__DIR__) . '/Views/gallery.php';
-        } catch (Throwable $e) {
-            error_log('Placefolio project read error: ' . $e->getMessage());
+        } catch (Throwable $error) {
+            error_log('Placefolio project read error: ' . $error->getMessage());
             $this->home('Proyek sementara tidak dapat dibuka saat ini.', 503);
         }
     }
 
-    private function loadPhotoAssets(array $location): array
+    public function uploadPhoto(): void
     {
-        $notices = [];
-        $providers = [];
-        $googleEnabled = filter_var(Database::env('GOOGLE_PLACES_ENABLED', 'false'), FILTER_VALIDATE_BOOL);
-        $commons = null;
-        if (!$googleEnabled) {
-            $commons = new WikimediaCommonsPhotoProvider(new WikimediaCommonsClient());
-            $hasCoordinates = is_numeric($location['latitude'] ?? null) && is_numeric($location['longitude'] ?? null);
-            if (!$hasCoordinates || $this->reserveCommonsSearch()) {
-                $providers[] = $commons;
-            } else {
-                $notices[] = 'Batas pencarian Wikimedia Commons per sesi tercapai. Tunggu satu menit sebelum mencoba lagi.';
-            }
-            $notices[] = 'Google Places tetap nonaktif; pencarian Commons tidak membutuhkan akun, API key, atau billing Google.';
+        $projectId = $_POST['project_id'] ?? '';
+        if (!is_string($projectId) || !preg_match('/^[a-f0-9]{32}$/', $projectId)) {
+            $this->home('Proyek tidak tersedia di sesi ini.', 404);
+            return;
+        }
+        if (!Security::verifyCsrf($_POST['_csrf'] ?? null)) {
+            $this->flashMessage('Sesi formulir kedaluwarsa. Muat ulang galeri lalu coba lagi.');
+            $this->redirectToGallery($projectId);
+        }
+        if (($_POST['rights_confirmed'] ?? '') !== '1') {
+            $this->flashMessage('Centang konfirmasi bahwa kamu berhak menyimpan foto ini.');
+            $this->redirectToGallery($projectId);
         }
 
-        if ($googleEnabled) {
-            $apiKey = Database::env('GOOGLE_PLACES_API_KEY', '') ?? '';
-            $monthlyLimit = (int) (Database::env('GOOGLE_PLACES_MONTHLY_API_REQUEST_LIMIT', '0') ?? '0');
-            if ($apiKey === '' || $monthlyLimit < 1) {
-                $notices[] = 'Integrasi Google Places belum berjalan: atur API key dan batas permintaan bulanan lebih dari nol.';
-            } elseif (!Database::configured()) {
-                $notices[] = 'Google Places berhenti karena basis data untuk penghitung kuota belum dikonfigurasi.';
-            } else {
-                try {
-                    $db = Database::connection();
-                    $quota = new MonthlyPlacesApiQuota($db, min($monthlyLimit, 100000));
-                    $maxPhotos = max(1, min(10, (int) (Database::env('GOOGLE_PLACES_MAX_PHOTOS_PER_PLACE', '3') ?? '3')));
-                    $google = new GooglePlacesPhotoProvider(
-                        new GooglePlacesPhotoClient($apiKey),
-                        static fn (): bool => $quota->reserve(),
-                        $maxPhotos,
-                        true,
-                    );
-                    $providers[] = $google;
-                } catch (Throwable $error) {
-                    error_log('Placefolio Places API setup error: ' . $error->getMessage());
-                    $notices[] = 'Foto Google belum dapat dimuat karena konfigurasi atau basis data belum siap.';
-                }
+        $storage = new ManualPhotoStorage();
+        $storedFile = null;
+        try {
+            if (!Database::configured()) throw new ManualPhotoException('Penyimpanan basis data belum dikonfigurasi.');
+            $db = Database::connection();
+            $sessionHash = SessionManager::tokenHash();
+            $projects = new ProjectRepository($db);
+            if ($projects->findLocation($projectId, $sessionHash) === null) {
+                $this->home('Proyek tidak ditemukan atau sesi ini tidak memiliki akses.', 404);
+                return;
             }
+            if (!RateLimiter::hit($db, $sessionHash, 'photo.upload')) {
+                throw new ManualPhotoException('Terlalu banyak unggahan. Tunggu satu menit lalu coba lagi.');
+            }
+            $caption = $this->cleanCaption($_POST['caption'] ?? null);
+            $storedFile = $storage->store(is_array($_FILES['photo'] ?? null) ? $_FILES['photo'] : []);
+            $originalName = ManualPhotoStorage::safeOriginalName($_FILES['photo']['name'] ?? null);
+            (new ManualPhotoRepository($db))->addForProject(
+                $projectId,
+                $sessionHash,
+                $storedFile,
+                $originalName,
+                $caption,
+            );
+            $storedFile = null;
+            $this->flashMessage('Foto berhasil ditambahkan ke galeri.');
+        } catch (ManualPhotoException $error) {
+            if (is_array($storedFile) && is_string($storedFile['storage_key'] ?? null)) $storage->delete($storedFile['storage_key']);
+            $this->flashMessage($error->getMessage());
+        } catch (Throwable $error) {
+            if (is_array($storedFile) && is_string($storedFile['storage_key'] ?? null)) $storage->delete($storedFile['storage_key']);
+            error_log('Placefolio manual photo upload failed: ' . $error->getMessage());
+            $this->flashMessage('Foto belum dapat disimpan. Periksa koneksi database, batas unggah PHP, dan izin folder storage.');
         }
-
-        $assets = (new ProviderRegistry($providers))->search($location);
-        if ($commons instanceof WikimediaCommonsPhotoProvider && in_array($commons, $providers, true) && $commons->notice() !== '') $notices[] = $commons->notice();
-        foreach ($providers as $provider) {
-            if ($provider instanceof GooglePlacesPhotoProvider && $provider->notice() !== '') $notices[] = $provider->notice();
-        }
-        $this->providerNotice = implode(' ', array_values(array_unique(array_filter($notices))));
-        return $assets;
+        $this->redirectToGallery($projectId);
     }
 
-    private function reserveCommonsSearch(): bool
+    public function deletePhoto(): void
+    {
+        $projectId = $_POST['project_id'] ?? '';
+        $photoId = $_POST['photo_id'] ?? '';
+        if (!is_string($projectId) || !preg_match('/^[a-f0-9]{32}$/', $projectId)
+            || !is_string($photoId) || !preg_match('/^[a-f0-9]{32}$/', $photoId)) {
+            $this->home('Foto tidak ditemukan di galeri ini.', 404);
+            return;
+        }
+        if (!Security::verifyCsrf($_POST['_csrf'] ?? null)) {
+            $this->flashMessage('Sesi formulir kedaluwarsa. Muat ulang galeri lalu coba lagi.');
+            $this->redirectToGallery($projectId);
+        }
+
+        try {
+            if (!Database::configured()) throw new ManualPhotoException('Penyimpanan basis data belum dikonfigurasi.');
+            $db = Database::connection();
+            $sessionHash = SessionManager::tokenHash();
+            if ((new ProjectRepository($db))->findLocation($projectId, $sessionHash) === null) {
+                $this->home('Proyek tidak ditemukan atau sesi ini tidak memiliki akses.', 404);
+                return;
+            }
+            if (!RateLimiter::hit($db, $sessionHash, 'photo.delete')) {
+                throw new ManualPhotoException('Terlalu banyak permintaan. Tunggu satu menit lalu coba lagi.');
+            }
+            $removed = (new ManualPhotoRepository($db))->deleteForProject($photoId, $projectId, $sessionHash);
+            if ($removed === null) throw new ManualPhotoException('Foto tidak ditemukan di galeri ini.');
+            if (!(new ManualPhotoStorage())->delete((string) $removed['storage_key'])) {
+                error_log('Placefolio orphaned manual photo file after DB delete.');
+            }
+            $this->flashMessage('Foto dihapus dari galeri.');
+        } catch (ManualPhotoException $error) {
+            $this->flashMessage($error->getMessage());
+        } catch (Throwable $error) {
+            error_log('Placefolio manual photo delete failed: ' . $error->getMessage());
+            $this->flashMessage('Foto belum dapat dihapus. Coba lagi nanti.');
+        }
+        $this->redirectToGallery($projectId);
+    }
+
+    public function servePhoto(): void
+    {
+        $photoId = $_GET['id'] ?? '';
+        if (!is_string($photoId) || !preg_match('/^[a-f0-9]{32}$/', $photoId) || !Database::configured()) {
+            $this->notFound();
+            return;
+        }
+        try {
+            $photo = (new ManualPhotoRepository(Database::connection()))->findForSession($photoId, SessionManager::tokenHash());
+            if ($photo === null) {
+                $this->notFound();
+                return;
+            }
+            $storage = new ManualPhotoStorage();
+            $path = $storage->pathFor((string) $photo['storage_key']);
+            $mime = (string) ($photo['mime_type'] ?? '');
+            if (!in_array($mime, ['image/jpeg', 'image/png', 'image/webp'], true) || !is_file($path) || !is_readable($path)) {
+                $this->notFound();
+                return;
+            }
+            $extension = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp'][$mime];
+            header('Content-Type: ' . $mime);
+            header('Content-Length: ' . (string) filesize($path));
+            header('Cache-Control: private, no-store');
+            header('Content-Disposition: ' . (($_GET['download'] ?? '') === '1' ? 'attachment' : 'inline') . '; filename="placefolio-photo.' . $extension . '"');
+            readfile($path);
+        } catch (Throwable $error) {
+            error_log('Placefolio manual photo read failed: ' . $error->getMessage());
+            $this->notFound();
+        }
+    }
+
+    private function cleanCaption(mixed $caption): ?string
+    {
+        if (!is_string($caption)) return null;
+        $caption = mb_scrub($caption, 'UTF-8');
+        $caption = trim(preg_replace('/\s+/u', ' ', $caption) ?? '');
+        if ($caption === '') return null;
+        if (mb_strlen($caption, 'UTF-8') > 180) {
+            throw new ManualPhotoException('Keterangan foto maksimal 180 karakter.');
+        }
+        return $caption;
+    }
+
+    private function flashMessage(string $message): void
     {
         SessionManager::start();
-        $now = time();
-        $history = $_SESSION['commons_search_times'] ?? [];
-        if (!is_array($history)) $history = [];
-        $history = array_values(array_filter($history, static fn ($time): bool => is_int($time) && $time > $now - 60));
-        if (count($history) >= 6) {
-            $_SESSION['commons_search_times'] = $history;
-            return false;
-        }
-        $history[] = $now;
-        $_SESSION['commons_search_times'] = $history;
-        return true;
+        $_SESSION['gallery_flash_message'] = $message;
+    }
+
+    private function consumeFlashMessage(): ?string
+    {
+        SessionManager::start();
+        $message = $_SESSION['gallery_flash_message'] ?? null;
+        unset($_SESSION['gallery_flash_message']);
+        return is_string($message) ? $message : null;
+    }
+
+    private function redirectToGallery(string $projectId): never
+    {
+        header('Location: /gallery?id=' . rawurlencode($projectId), true, 303);
+        exit;
+    }
+
+    private function notFound(): void
+    {
+        http_response_code(404);
+        header('Content-Type: text/plain; charset=utf-8');
+        header('Cache-Control: no-store');
+        echo 'Foto tidak ditemukan.';
     }
 }
