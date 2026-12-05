@@ -60,7 +60,7 @@ final class ProjectRepository
     public function findLocation(string $projectId, string $sessionHash): ?array
     {
         $stmt = $this->db->prepare(
-            'SELECT p.name, l.submitted_url, l.canonical_url, l.place_id, l.latitude, l.longitude, l.display_name, l.resolver_status '
+            'SELECT p.name, p.expires_at, l.submitted_url, l.canonical_url, l.place_id, l.latitude, l.longitude, l.display_name, l.resolver_status '
             . 'FROM projects p JOIN temporary_workspaces w ON w.id = p.workspace_id '
             . 'JOIN anonymous_sessions s ON s.id = w.anonymous_session_id '
             . 'JOIN project_locations l ON l.project_id = p.id '

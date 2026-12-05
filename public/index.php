@@ -66,16 +66,8 @@ try {
         $controller->gallery();
         return;
     }
-    if ($method === 'POST' && $path === '/photos/upload') {
-        $controller->uploadPhoto();
-        return;
-    }
-    if ($method === 'POST' && $path === '/photos/delete') {
-        $controller->deletePhoto();
-        return;
-    }
-    if ($method === 'GET' && $path === '/photos/view') {
-        $controller->servePhoto();
+    if ($method === 'POST' && $path === '/maps-photos') {
+        $controller->mapsPhotos();
         return;
     }
     if ($method === 'GET' && $path === '/terms') {

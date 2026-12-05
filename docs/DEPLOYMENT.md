@@ -1,29 +1,12 @@
-# Local run and deployment
+# Menjalankan lokal dan deployment
 
-Placefolio is a PHP 8.3+ application using PDO MySQL, mbstring, and fileinfo. It uses no Google Places, Wikimedia, or Gemini photo API. The app parses supported Google Maps URLs locally; photos are added only by selecting files from the user's device. This repository does not select or provision a hosting provider.
+Placefolio menggunakan PHP Native 8.3+ dengan PDO MySQL dan `mbstring`, MySQL 8+, custom MVC, HTML/CSS/vanilla JavaScript. Tidak membutuhkan Docker, phpMyAdmin, atau login Google. Repository tidak memilih atau mem-provision host.
 
-## Local setup
+## Setup lokal
 
-1. Install PHP 8.3+ with `pdo_mysql`, `mbstring`, and `fileinfo`, and install/start MySQL 8+.
-2. Enable PHP file uploads and configure `upload_max_filesize=8M` and `post_max_size=10M` in the PHP configuration used by the web server.
-3. From the repository root, copy the sample environment file:
-
-   ```sh
-   cp .env.example .env
-   ```
-
-4. Create the application database and a user limited to that database. For a local MySQL server that accepts TCP connections on `127.0.0.1`, an administrator can run:
-
-   ```sql
-   CREATE DATABASE maps CHARACTER SET utf8mb4;
-   CREATE USER 'maps_app'@'127.0.0.1' IDENTIFIED BY 'replace-with-a-long-random-password';
-   GRANT SELECT, INSERT, UPDATE, DELETE, CREATE ON maps.* TO 'maps_app'@'127.0.0.1';
-   ```
-
-   Use a different password from any administrative account. If PHP connects through a local socket (`DB_HOST=localhost`), create/grant the MySQL user for the corresponding host instead. The `CREATE` privilege is needed by the schema bootstrap; it can be removed after bootstrapping if future schema updates are managed separately.
-
-5. Set `DB_HOST`, `DB_PORT`, `DB_NAME=maps`, `DB_USER=maps_app`, and the same `DB_PASSWORD` you assigned in MySQL. Keep `APP_ENV=local` and `APP_SESSION_SECURE=false` for plain HTTP on localhost.
-6. Create any missing tables, then start the local development server:
+1. Instal PHP 8.3+ dengan `pdo_mysql` dan `mbstring`; instal/start MySQL 8+.
+2. Pertahankan `.env` lokal yang sudah ada. Jika belum ada, jalankan `cp -n .env.example .env` dari root repo agar file lama tidak tertimpa. Isi kredensial database aplikasi lokal Anda.
+3. Jalankan preflight, migration, dan server:
 
    ```sh
    php bin/migrate.php --check
@@ -31,63 +14,73 @@ Placefolio is a PHP 8.3+ application using PDO MySQL, mbstring, and fileinfo. It
    php -S 127.0.0.1:8080 -t public public/index.php
    ```
 
-7. Open `http://127.0.0.1:8080`. The PHP built-in server is only for local development, not public production use.
+4. Buka `http://127.0.0.1:8080`. PHP built-in server hanya untuk development.
 
-The schema bootstrap uses `CREATE TABLE IF NOT EXISTS`: it creates absent tables and leaves existing tables unchanged. It is not a versioned migration system and does not upgrade existing table definitions. If you administer the database in phpMyAdmin, select the `maps` database and import `database/schema.sql`; phpMyAdmin is optional and is not an application dependency.
+Akun `root` tanpa password hanya layak untuk development lokal. Server publik perlu user MySQL terpisah dengan hak minimum, password kuat, HTTPS, dan `APP_ENV=production`. phpMyAdmin opsional; tidak menjadi dependency aplikasi. Batasi hak DDL migrasi hanya pada database aplikasi.
 
-Do not use a blank-password MySQL root account on a public server. phpMyAdmin login credentials are not Placefolio environment variables; configure the application with its own restricted database account.
+`php bin/migrate.php` hanya membuat tabel yang belum ada menggunakan `CREATE TABLE IF NOT EXISTS`. `--check` melakukan pemeriksaan statis schema. Tidak ada `ALTER` atau `DROP`. Instalasi lama dapat memiliki tabel foto manual/BLOB atau file di `storage/manual-photos/`; migration tidak menyentuhnya. Data legacy tidak dipakai alur baru. Backup database dan file sebelum operator melakukan penghapusan manual.
 
-## Manual photo storage
+## Environment
 
-Placefolio accepts JPG, PNG, and WebP files only. Each file is limited to 8 MB and 24 megapixels. Each temporary gallery allows up to 30 photos and 100 MB in total. Files are validated from their contents, stored under `storage/manual-photos/`, and never placed in the public web root. The PHP worker must be able to create and write that directory. For example, on a server where the PHP worker runs as `www-data`, an administrator may create and assign the folder with:
+Aplikasi membaca environment proses terlebih dahulu, kemudian `.env` root repo. `.env` tidak boleh di-commit atau disajikan dari web. Contoh konfigurasi tersedia di `.env.example`.
+
+| Variabel | Makna |
+|---|---|
+| `DATABASE_URL` | URL `mysql://`/`mariadb://`; jika diisi, mengesampingkan `DB_*`. URL-encode credential khusus. |
+| `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` | Koneksi MySQL. Pisahkan database aplikasi dari database test. |
+| `DB_CHARSET`, `DB_SSL_CA`, `DB_SSL_VERIFY_SERVER_CERT` | Charset dan TLS. Jangan matikan verifikasi sertifikat di production. |
+| `APP_ENV` | `local` untuk development, `production` untuk host publik, `test` untuk suite test. |
+| `APP_SESSION_SECURE` | `false` hanya untuk HTTP localhost; production mewajibkan HTTPS/Secure cookie. |
+| `SESSION_TTL_DAYS` | Retensi proyek/session, dijepit pada 1–7 hari. Cleanup harus berjalan agar baris expired terhapus. |
+| `RATE_LIMIT_PER_MINUTE` | Batas route per sesi. |
+| `GOOGLE_PLACES_ENABLED` | Harus tetap `false` kecuali semua konfigurasi dan persetujuan pemilik telah siap. |
+| `GOOGLE_PLACES_OWNER_APPROVED` | Gate persetujuan eksplisit pemilik aplikasi. |
+| `GOOGLE_PLACES_API_KEY` | Rahasia server-side; jangan tampilkan di HTML/JavaScript, repo, atau form pengguna. |
+| `GOOGLE_PLACES_MAX_PHOTOS_PER_PLACE` | Jumlah maksimum foto yang diminta provider untuk lokasi. |
+| `GOOGLE_PLACES_MONTHLY_REQUEST_LIMIT` | Batas jumlah panggilan aplikasi per periode. Nilai 0 menutup pemanggilan; bukan batas mata uang atau pengganti quota/budget Cloud. |
+
+Provider hanya dipanggil setelah pengguna menekan tombol dan URL memiliki Place ID. Sebelum enable, siapkan billing, API restriction, quota, budget alert, dan batas penggunaan Google Cloud. Tidak ada panggilan API live yang dilakukan untuk validasi perubahan ini; integrasi diuji dengan transport mock.
+
+## Data dan cleanup
+
+Schema baru menyimpan anonymous sessions, temporary workspaces/projects, URL lokasi, request logs, request ledger provider, dan data cleanup. Foto Places tidak disimpan ke database atau file lokal. Storage report read-only menghitung perkiraan ukuran data+index MySQL, proyek aktif/expired, workspace/session, request provider bulan ini, serta jejak file/data legacy.
+
+Jadwalkan cleanup harian pada host:
 
 ```sh
-mkdir -p storage/manual-photos
-chown -R www-data:www-data storage
-chmod 750 storage storage/manual-photos
+cd /path/to/mapspreview && php bin/cleanup.php
 ```
 
-Use the actual PHP worker account for your server. Do not make the upload directory world-writable. The web root must remain `public/`; never expose the repository root or `storage/` directly.
+Retensi proyek baru dibatasi maksimal tujuh hari, tetapi data baru benar-benar dihapus hanya jika command ini berjalan. Pada instalasi lama, cleanup secara sengaja tidak menghapus proyek/sesi yang masih mempunyai relasi ke baris `manual_photos`; foreign key lama dapat cascade ke foto legacy. Report akan menunjukkan legacy yang masih ada. Setelah backup dan evaluasi, operator dapat menghapus data/tabel/file lama secara manual. Command ini tidak menghapus file di direktori legacy.
 
-Uploads are scoped to the anonymous browser session that created the project. Galeries are temporary and can expire after up to seven days. When `php bin/cleanup.php` removes expired projects, it also removes their manual photo files. Schedule cleanup daily and back up or download any photo you need to keep. On a multi-instance or ephemeral host, provide persistent storage shared by the PHP workers; otherwise uploads may be lost on restart or deployment.
+Untuk memeriksa kapasitas dan antrean cleanup:
 
-## Environment variables
+```sh
+php bin/storage-report.php
+```
 
-The app reads process environment variables first, then a `.env` file at the repository root. Do not commit `.env`; it is excluded by `.gitignore`. Never put secrets in browser-side JavaScript.
+Laporan menghitung database `information_schema` sebagai estimasi data+index, bukan ukuran backup atau overhead semua layer storage host.
 
-| Variable | Required | Default / purpose |
-|---|---:|---|
-| `DATABASE_URL` | No | A `mysql://user:password@host:3306/database?charset=utf8mb4` or `mariadb://...` URL. When non-empty, it overrides `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, and `DB_PASSWORD`. URL-encode special characters in credentials. |
-| `DB_HOST` | Yes, unless `DATABASE_URL` is set | MySQL hostname; use `127.0.0.1` for local TCP or the database hostname supplied by your host. |
-| `DB_PORT` | No | `3306`. |
-| `DB_NAME` | Yes, unless `DATABASE_URL` is set | `maps` in the supplied example. |
-| `DB_USER` | Yes, unless `DATABASE_URL` is set | `maps_app` in the supplied example; keep privileges limited to the `maps` database. |
-| `DB_PASSWORD` | Yes, unless `DATABASE_URL` is set | Application database password. |
-| `DB_CHARSET` | No | `utf8mb4`. |
-| `DB_SSL_CA` | No | Path, readable by PHP, to the MySQL server CA certificate when the database host requires TLS. |
-| `DB_SSL_VERIFY_SERVER_CERT` | No | `true` when a CA is configured; do not disable certificate verification in production. |
-| `APP_ENV` | No | `local` in `.env.example`; set `production` for a public deployment. In production, `/_health` returns 503 if the database/core schema is unavailable. |
-| `APP_SESSION_SECURE` | No | Set `true` when browsers access the site over HTTPS; `false` is only for local plain-HTTP development. |
-| `SESSION_TTL_DAYS` | No | `7`, clamped by the app to 1–30 days. Project retention is temporary and cleanup removes expired projects and uploads. |
-| `RATE_LIMIT_PER_MINUTE` | No | `12` database-backed limit per session and route. |
+## Server publik
 
-There are no `GOOGLE_PLACES_*`, Wikimedia, or Gemini photo configuration variables. The application does not call those services to retrieve images.
+Document root wajib `public/`; `app/`, `database/`, `.env`, `storage/`, `tests/`, dan log tidak boleh terjangkau. Apache memerlukan `mod_rewrite`; Nginx/PHP-FPM meneruskan route bukan-file ke `public/index.php`. Aktifkan HTTPS dan `APP_ENV=production`. Pastikan session handler persisten dan shared jika ada lebih dari satu instance. Tambahkan rate limiting/firewall, log rotation, backup, dan pemulihan.
 
-## Production web server
+`GET /_health` memeriksa kesiapan database/schema. Atur monitoring host untuk endpoint itu. Tinjau `/terms` dan `/privacy` dengan yurisdiksi, host, dan operator aktual sebelum peluncuran publik.
 
-Point the web-server document root at the repository's `public/` directory only. Keep `.env`, `app/`, `database/`, and `storage/` outside the publicly served path. Apache deployments need `mod_rewrite` and must allow the included `public/.htaccess` rules; Nginx/PHP-FPM must route non-file requests through `public/index.php`. Configure HTTPS and set `APP_ENV=production` and `APP_SESSION_SECURE=true` before accepting public traffic.
+## Tes sebelum rilis
 
-PHP sessions use the configured PHP session handler. Ensure the session directory is writable by the PHP worker and persists for the lifetime of sessions; multi-instance/ephemeral hosting must provide persistent or shared session storage, or users may lose access when sessions expire or restart. Keep database credentials in the host's protected environment configuration where available rather than in a public directory.
+```sh
+php tests/run.php
+php bin/migrate.php --check
+find app public bin tests -name '*.php' -print0 | xargs -0 -n1 php -l
+```
 
-The readiness endpoint is `GET /_health`. It returns 200 only if production database connectivity and the core schema are available; local mode without a database returns a degraded status instead. Configure the host's monitoring to check this endpoint.
+Integration dan HTTP test hanya menggunakan disposable `placefolio_test`. Jika `APP_ENV=test`, lapisan koneksi menolak nama DB efektif dari `DATABASE_URL`/`DB_NAME` yang bukan `placefolio_test`, lalu mengonfirmasi `SELECT DATABASE()` sebelum mengembalikan koneksi; suite juga memeriksa target sebelum write.
 
-## Operations and verification
+```sh
+APP_ENV=test DB_NAME=placefolio_test DB_USER=placefolio_test_user DB_PASSWORD='temporary-test-password' php bin/migrate.php
+APP_ENV=test DB_NAME=placefolio_test DB_USER=placefolio_test_user DB_PASSWORD='temporary-test-password' php tests/integration_mysql.php
+APP_ENV=test DB_NAME=placefolio_test DB_USER=placefolio_test_user DB_PASSWORD='temporary-test-password' bash tests/http_smoke.sh
+```
 
-- Run dependency-free tests: `php tests/run.php`.
-- Run MySQL integration tests only against a disposable database named `placefolio_test`: set `APP_ENV=test` and its `DB_*` variables, then run `php tests/integration_mysql.php`. It intentionally refuses any other database name and performs test writes/cleanup.
-- Validate the checked-in baseline schema without a database: `php bin/migrate.php --check`.
-- Run the temporary-record cleanup command daily: `cd /path/to/mapspreview && php bin/cleanup.php`. Supply the same database environment to the scheduled command.
-- Back up MySQL and the private `storage/manual-photos/` directory before upgrades or host changes. The schema bootstrap only creates missing tables; it does not alter existing tables.
-- Keep HTTPS, session storage, database backups, log retention, and firewalling configured for the chosen host.
-
-The legal pages `/terms` and `/privacy` need operator/jurisdiction review before public launch.
+Jangan gunakan `maps` atau database produksi untuk integration test. Periksa browser desktop/tablet/mobile dan jalankan lint/analisis statis yang tersedia sebelum rilis.

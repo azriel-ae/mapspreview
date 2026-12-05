@@ -4,7 +4,7 @@ declare(strict_types=1);
 use Placefolio\Core\Database;
 
 if (PHP_SAPI !== 'cli') {
-    fwrite(STDERR, "This command can only run from the CLI.\n");
+    fwrite(STDERR, "This command can only be run from the CLI.\n");
     exit(2);
 }
 
@@ -35,7 +35,7 @@ foreach ($statements as $sql) {
 }
 
 if (in_array('--check', $argv, true)) {
-    echo 'PASS: validated ' . count($statements) . " idempotent table definitions.\n";
+    echo 'PASS: validated ' . count($statements) . " idempotent table definitions; no ALTER or DROP operations.\n";
     exit(0);
 }
 if (!Database::configured()) {
@@ -45,10 +45,8 @@ if (!Database::configured()) {
 
 try {
     $pdo = Database::connection();
-    foreach ($statements as $sql) {
-        $pdo->exec($sql);
-    }
-    echo 'Schema bootstrap complete (' . count($statements) . " table definitions checked). Existing tables were left unchanged.\n";
+    foreach ($statements as $sql) $pdo->exec($sql);
+    echo 'Schema bootstrap complete (' . count($statements) . " create-if-missing table definitions checked). Existing tables and data were not modified.\n";
 } catch (Throwable $error) {
     error_log('Placefolio schema bootstrap failed: ' . $error->getMessage());
     fwrite(STDERR, "Schema bootstrap failed; check database availability and credentials in the server logs.\n");

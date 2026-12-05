@@ -1,29 +1,42 @@
 # Placefolio — Product Requirements
 
-## Goal
+## Tujuan
 
-Let a visitor organize a Google Maps place link and manually upload photos they have permission to store. No user account or Google sign-in is required. Placefolio does not scrape Maps or retrieve photos from any external photo API.
+Membantu pengunjung memulai pencarian foto dari tautan Google Maps melalui sumber foto yang diizinkan. Pengguna akhir tidak perlu membuat akun, login Google, atau memasukkan API key.
 
-## User flow
+## Alur pengguna
 
-1. Paste a supported HTTPS Google Maps link.
-2. Validate its host and parse visible coordinates, Place ID, and query/place label from the URL without network access.
-3. Create a temporary anonymous project when MySQL is configured.
-4. Open the Google Maps listing only through an explicit user click.
-5. Select a local JPG, PNG, or WebP file, confirm the right to store it, optionally add a caption, and add it to the project's private gallery.
-6. View, download, or delete uploads from the same browser session.
+1. Pengguna menempelkan tautan HTTPS Google Maps.
+2. Server memvalidasi domain/jalur dan membaca label, koordinat, atau Place ID yang memang tertanam di URL tanpa membuka URL atau melakukan DNS/HTTP lookup.
+3. Sistem membuat proyek sementara anonim bila MySQL tersedia dan menampilkan data yang dapat dipastikan dari URL.
+4. Pengguna dapat membuka lokasi di Google Maps secara langsung melalui link eksternal.
+5. Jika Places API (New) telah diaktifkan oleh pemilik, URL memuat Place ID, dan pengguna menekan tombol muat foto, server meminta foto dengan field mask terbatas.
+6. Galeri menampilkan hasil yang benar-benar diterima dengan atribusi dan tautan sumber. Hasil tetap transient; Placefolio tidak menyimpan atau menyediakan download.
 
-## MVP boundaries
+## Batas produk
 
-Placefolio never fetches submitted Maps URLs, expands short links, bypasses login or technical controls, or extracts Google-hosted images. It does not use Google Places, Wikimedia, or Gemini APIs to retrieve photos. Uploads are limited to 8 MB per file, 24 megapixels, 30 files, and 100 MB per gallery. Files are stored outside the public web root and served only after checking the owner session. Projects are temporary and may be cleaned up after up to seven days; users download photos to their device if they need a longer-lived copy.
+Placefolio tidak menyediakan manual photo upload, file manager, akun, profil, team management, editing, ZIP, atau koleksi permanen. Aplikasi tidak scraping, mengikuti short link, melewati CAPTCHA/autentikasi/rate limit, mengumpulkan review text, komentar, atau profil reviewer, dan tidak membuat foto dummy.
+
+Places API dapat mengembalikan foto terkait lokasi, tetapi tidak menjamin foto khusus yang diunggah pelanggan pada review. Provider meminta foto dan `googleMapsUri`, bukan `reviews`. Foto hanya ditampilkan dengan atribusi dan link sumber; download dan penyimpanan tidak tersedia. Tidak ada klaim bahwa semua foto preview Maps atau foto review tertentu dapat diambil.
+
+## Temporary project dan keamanan
+
+- Tanpa akun; akses proyek terikat ke sesi anonim dan database menyimpan hash token sesi.
+- Masa berlaku proyek baru dibatasi maksimal tujuh hari dan cleanup host berjalan setiap hari.
+- URL yang tidak valid menampilkan error yang dapat dipahami. Short link dikenali tetapi tidak diikuti otomatis.
+- Endpoint POST memerlukan CSRF; route sensitif dibatasi rate limit; query MySQL memakai PDO prepared statements.
+- Hanya host/path Google Maps dalam allowlist yang diterima. Resolver tidak mengirim request ke URL pengguna.
+- Data proyek dan respons foto tidak boleh dicache; hasil Places tidak dipersistenkan oleh aplikasi.
 
 ## Acceptance
 
-- Supported Maps links are parsed locally; unsafe schemes and hosts are rejected.
-- Short links are recognized but not expanded or fetched.
-- The app sends no photo requests to Google, Wikimedia, or Gemini.
-- Upload requires CSRF and an explicit rights confirmation.
-- Only JPEG, PNG, and WebP images with valid file signatures and bounded dimensions are accepted.
-- Photo view, download, and delete routes require the owning anonymous session.
-- Expired project cleanup removes photo metadata and corresponding private files.
-- Landing, upload, validation-error, empty-gallery, and populated-gallery states work on desktop and mobile.
+- Landing menempatkan input Google Maps sebagai tindakan utama dan tidak menawarkan upload.
+- Variasi Maps yang didukung terparse secara lokal; scheme, host spoofed, userinfo, URL terlalu panjang, dan koordinat di luar rentang ditolak/diabaikan aman.
+- Short link terdeteksi tanpa ekspansi jaringan.
+- Hasil/galeri menyatakan apa yang benar-benar diparse, serta menampilkan status provider disabled, Place ID tidak tersedia, loading, error, empty, atau success secara jujur.
+- Provider default disabled; tanpa konfigurasi penuh dan aksi pengguna, tidak ada panggilan API.
+- Provider mock mengembalikan foto sementara dengan atribusi dan link sumber, tidak meminta `reviews`, tidak mengekspos nama resource ke UI, dan tidak menyediakan storage/download eligibility.
+- Gallery menampilkan grid, preview, seleksi sementara, select/deselect visible, filter, dan sort berdasarkan metadata yang benar-benar tersedia.
+- Proyek diisolasi per sesi, tetap dibatasi pada database test yang benar dalam tes, dan dibersihkan sesuai expiry.
+- Tidak ada route/controller/service/JS/schema/test aktif untuk menambahkan foto manual; data legacy yang sudah ada tidak dihapus otomatis.
+- Landing, galeri, legal pages, favicon, dan logo responsif pada desktop, tablet, dan mobile.

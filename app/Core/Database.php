@@ -27,9 +27,38 @@ final class Database
             throw new RuntimeException('Database is not configured.');
         }
 
+        self::assertTestDatabaseTarget();
         [$dsn, $username, $password, $options] = self::connectionSettings();
-        self::$connection = new PDO($dsn, $username, $password, $options);
+        $connection = new PDO($dsn, $username, $password, $options);
+        self::assertTestDatabase($connection);
+        self::$connection = $connection;
         return self::$connection;
+    }
+
+    private static function assertTestDatabaseTarget(): void
+    {
+        if (self::env('APP_ENV') !== 'test') return;
+
+        $url = self::env('DATABASE_URL');
+        if ($url !== null) {
+            $parts = @parse_url($url);
+            $database = is_array($parts)
+                ? rawurldecode(ltrim((string) ($parts['path'] ?? ''), '/'))
+                : '';
+        } else {
+            $database = self::env('DB_NAME', '');
+        }
+        if ($database !== 'placefolio_test') {
+            throw new RuntimeException('Refusing APP_ENV=test connection: effective database must be placefolio_test.');
+        }
+    }
+
+    private static function assertTestDatabase(PDO $connection): void
+    {
+        if (self::env('APP_ENV') !== 'test') return;
+        if ((string) $connection->query('SELECT DATABASE()')->fetchColumn() !== 'placefolio_test') {
+            throw new RuntimeException('Refusing APP_ENV=test connection: connected database is not placefolio_test.');
+        }
     }
 
     /** @return array{0:string,1:string,2:string,3:array<int,mixed>} */

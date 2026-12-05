@@ -5,47 +5,58 @@ use Placefolio\Core\Security;
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#f7f7f3">
-  <title><?= Security::escape($pageTitle ?? 'Placefolio') ?></title>
-  <meta name="description" content="Susun foto berdasarkan lokasi dengan sumber dan izin yang jelas.">
+  <meta name="theme-color" content="#f4f2ec">
+  <meta name="description" content="Cari lokasi dari tautan Google Maps dan lihat foto yang tersedia melalui sumber resmi.">
+  <title><?= Security::escape($pageTitle ?? 'Placefolio — foto berdasarkan lokasi') ?></title>
+  <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+  <link rel="manifest" href="/assets/site.webmanifest">
   <link rel="stylesheet" href="/assets/app.css">
   <script src="/assets/app.js" defer></script>
 </head>
-<body>
+<body class="landing-page">
 <header class="site-header">
-  <a class="brand" href="/" aria-label="Placefolio beranda"><span class="brand-mark" aria-hidden="true">P</span><span>placefolio</span></a>
-  <span class="header-note">A place, remembered well.</span>
+  <a class="brand" href="/" aria-label="Placefolio beranda"><img src="/assets/brand.svg" alt="Placefolio" width="176" height="38"></a>
+  <span class="header-note">Pencarian foto berbasis lokasi</span>
 </header>
 <main class="landing-shell">
   <section class="hero-copy" aria-labelledby="headline">
-    <p class="eyebrow"><span class="eyebrow-line"></span> TEMPAT MENJADI CERITA</p>
-    <h1 id="headline">Mulai dari sebuah <em>tempat.</em></h1>
-    <p class="hero-description">Tempel tautan Google Maps untuk membuat ruang kurasi. Placefolio tidak mengambil foto dari Maps; unggah sendiri foto yang kamu miliki atau memang berhak untuk simpan.</p>
+    <p class="eyebrow"><span class="eyebrow-line"></span> LOKASI DULU. FOTO BILA TERSEDIA.</p>
+    <h1 id="headline">Temukan foto dari sebuah <em>tempat.</em></h1>
+    <p class="hero-description">Tempel tautan Google Maps. Placefolio membaca informasi yang tertanam di link dan, bila sumber resmi dikonfigurasi, menampilkan foto lokasi sementara dengan atribusi.</p>
     <form class="location-form" method="post" action="/resolve" novalidate>
       <input type="hidden" name="_csrf" value="<?= Security::escape($csrfToken ?? '') ?>">
       <label for="maps-url">Tautan Google Maps</label>
       <div class="input-row">
-        <input id="maps-url" name="maps_url" type="url" inputmode="url" autocomplete="url" placeholder="https://maps.google.com/..." maxlength="2048" required>
-        <button type="submit"><span>Cari lokasi</span><span class="button-arrow" aria-hidden="true">↗</span></button>
+        <input id="maps-url" name="maps_url" type="url" inputmode="url" autocomplete="url" placeholder="https://www.google.com/maps/place/…" maxlength="2048" value="<?= Security::escape($mapsUrl ?? '') ?>" required aria-describedby="maps-url-hint">
+        <button type="submit"><span data-button-label>Cari lokasi</span><span class="button-arrow" aria-hidden="true">↗</span></button>
       </div>
-      <?php if (!empty($error)): ?><p class="form-error" role="alert"><?= Security::escape($error) ?></p><?php else: ?><p class="input-hint">Tautan lengkap memberi hasil terbaik. Tautan pendek tidak dibuka otomatis.</p><?php endif; ?>
-      <p class="loading-message" role="status" hidden>Memeriksa tautan…</p>
+      <?php if (!empty($error)): ?><p class="form-error" id="maps-url-hint" role="alert"><?= Security::escape($error) ?></p><?php else: ?><p class="input-hint" id="maps-url-hint">Gunakan tautan HTTPS Google Maps. Tautan pendek dikenali, tetapi tidak dibuka otomatis.</p><?php endif; ?>
+      <p class="loading-message" role="status" hidden>Memvalidasi dan membaca informasi yang ada di tautan…</p>
     </form>
     <div class="how-it-works">
-      <p class="eyebrow">SINGKAT DAN TRANSPARAN</p>
-      <div class="steps">
-        <div><span class="step-number">01</span><p>Tempel link lokasi</p></div>
-        <div><span class="step-number">02</span><p>Tinjau detail yang terbaca</p></div>
-        <div><span class="step-number">03</span><p>Unggah dan kurasi foto berizin</p></div>
-      </div>
+      <p class="eyebrow">CARA KERJA</p>
+      <ol class="steps">
+        <li><span class="step-number">01</span><p>Tempel link lokasi</p></li>
+        <li><span class="step-number">02</span><p>Placefolio membaca URL, tanpa membuka link</p></li>
+        <li><span class="step-number">03</span><p>Muat foto resmi bila tersedia dan diaktifkan</p></li>
+      </ol>
     </div>
   </section>
-  <aside class="hero-aside" aria-label="Informasi tentang Placefolio">
-    <div class="aside-art" aria-hidden="true"><span class="art-ring ring-one"></span><span class="art-ring ring-two"></span><span class="art-pin"><span></span></span><span class="art-coordinate">37°33'59.0"N<br>126°58'41.0"E</span></div>
-    <div class="aside-note"><span class="note-rule"></span><p>Tautan Maps hanya menjadi referensi lokasi. Foto ditambahkan manual setelah hak untuk menyimpannya dipastikan.</p></div>
-    <p class="quiet-note">Tanpa login. Tanpa API foto. Tanpa scraping.</p>
+  <aside class="hero-aside" aria-label="Batas penggunaan foto">
+    <div class="map-study" aria-hidden="true">
+      <svg viewBox="0 0 500 350" role="presentation" focusable="false">
+        <path d="M-30 83C58 64 77 127 153 112S257 49 324 82s104 55 207 15M-23 177c64-18 109 33 173 16s103-68 168-38 112 43 204 16M-32 272c88-12 117 26 184 4s93-58 153-39 102 57 222 26M93-30c-3 82 40 100 26 164s-41 98-6 232M251-20c-12 57 37 97 18 157s-59 99-19 238M412-10c-27 64 18 99 0 156s-46 92-20 214"/>
+        <path class="route-line" d="M93 285c25-43 47-57 72-65 38-13 41-56 85-61 42-5 47-45 82-50"/>
+        <circle class="map-point" cx="332" cy="109" r="7"/><circle class="map-point map-point-small" cx="164" cy="220" r="4"/>
+      </svg>
+      <div class="map-label">TAUTAN → LOKASI</div>
+      <img class="map-pin" src="/assets/mark.svg" alt="" width="54" height="54">
+      <span class="map-coordinate">TANPA LOGIN · RETENSI MAKS. 7 HARI</span>
+    </div>
+    <div class="aside-note"><span class="note-rule"></span><p>Foto Google hanya ditampilkan bila pemilik aplikasi mengaktifkan Places API. Tidak ada scraping, salinan, atau unduhan dari Placefolio.</p></div>
+    <p class="quiet-note">Foto tidak dijamin khusus berasal dari ulasan pelanggan.</p>
   </aside>
 </main>
-<footer class="site-footer"><span>© <?= date('Y') ?> Placefolio</span><span><a href="/terms">Syarat penggunaan</a> · <a href="/privacy">Kebijakan privasi</a></span></footer>
+<footer class="site-footer"><span>© <?= date('Y') ?> Placefolio</span><span><a href="/terms">Syarat penggunaan</a><a href="/privacy">Kebijakan privasi</a></span></footer>
 </body>
 </html>

@@ -86,7 +86,7 @@ final class LocationResolver
             'canonical_url' => $canonical, 'display_name' => $label, 'place_id' => $placeId,
             'latitude' => $lat, 'longitude' => $lng,
             'message' => $status === 'resolved'
-                ? 'Informasi yang tertanam di tautan berhasil dibaca. Tidak ada data yang diambil dari Google Maps.'
+                ? 'Informasi yang tertanam di tautan berhasil dibaca tanpa membuka listing. Foto Places hanya dapat dimuat jika operator mengaktifkan integrasi resmi.'
                 : 'Tautan Maps dikenali, tetapi tidak memuat detail lokasi yang dapat dibaca dari URL.',
         ];
     }

@@ -1,0 +1,17 @@
+{
+  "name": "Placefolio",
+  "short_name": "Placefolio",
+  "description": "Cari foto berdasarkan lokasi Google Maps.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f4f2ec",
+  "theme_color": "#f4f2ec",
+  "icons": [
+    {
+      "src": "/assets/mark.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

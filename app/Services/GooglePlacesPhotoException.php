@@ -5,4 +5,6 @@ namespace Placefolio\Services;
 
 use RuntimeException;
 
-final class ManualPhotoException extends RuntimeException {}
+final class GooglePlacesPhotoException extends RuntimeException
+{
+}
