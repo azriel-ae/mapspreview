@@ -1,48 +1,52 @@
 # Catatan keputusan teknis
 
-## 1. Placefolio berpusat pada Google Maps URL
+## 1. Placefolio tetap berpusat pada Google Maps URL
 
-**Keputusan:** Tindakan utama adalah menempelkan tautan Maps. Aplikasi memvalidasi dan membaca informasi yang tertanam pada URL; ia tidak berubah menjadi upload tool, file manager, cloud storage, editor foto, atau social network.
+**Keputusan:** Alur utama tetap menerima tautan Maps, memvalidasi dan membaca informasi yang sudah tertanam pada URL, lalu membuat proyek sementara anonim. Aplikasi bukan upload tool, file manager, cloud storage, editor foto, atau social network.
 
-**Alasan:** Tujuan produk terbaru adalah pencarian lokasi dan koleksi foto melalui sumber foto yang diizinkan. Fitur manual upload tidak lagi sesuai.
+**Alasan:** Tujuan produk adalah meninjau foto pelanggan yang dilampirkan pada ulasan Google. Namun URL publik tidak memberi hak atau akses ke foto, dan tidak ada provider yang memenuhi seluruh kebutuhan saat ini.
 
 ## 2. URL tidak di-fetch atau dikembangkan
 
-**Keputusan:** Resolver hanya menerima HTTPS host/path yang di-allowlist dan mengurai URL lokal. Short link hanya dikenali; tidak diikuti.
+**Keputusan:** Resolver menerima HTTPS host/path yang di-allowlist dan mengurai URL lokal. Short link hanya dikenali, tidak diikuti.
 
-**Alasan:** Parsing tanpa API dapat membaca koordinat, Place ID, atau label jika tersedia dalam tautan, tetapi tidak membuktikan identitas listing dan tidak memberi akses ke gambar. Tanpa HTTP/DNS lookup, resolver tidak dapat menjadi SSRF proxy.
+**Alasan:** Parsing dapat membaca koordinat, Place ID, atau label jika tersedia. Itu tidak memverifikasi listing dan tidak memberi akses ke gambar. Tanpa HTTP/DNS lookup, resolver tidak menjadi SSRF proxy.
 
 ## 3. Proyek anonim dan sementara
 
-**Keputusan:** Tidak ada akun. Proyek ditautkan ke hash token session PHP, expiry dibatasi maksimal tujuh hari, dan cleanup harus dijadwalkan host setiap hari.
+**Keputusan:** Tidak ada akun end-user. Proyek diikat ke hash token sesi PHP, expiry dibatasi maksimal tujuh hari, dan cleanup harus dijadwalkan host setiap hari.
 
-**Alasan:** Sesi anonim menjaga alur ringkas, sementara expiry dan job cleanup membatasi data yang disimpan. Pencatatan expiry tidak dengan sendirinya menghapus data bila job tidak berjalan.
+**Alasan:** Retensi membatasi data proyek. Waktu kedaluwarsa tidak otomatis menghapus data apabila cleanup tidak berjalan.
 
-## 4. Places API opsional, disabled default
+## 4. Tidak ada integrasi Google Maps API aktif
 
-**Keputusan:** Provider API (New) memerlukan `GOOGLE_PLACES_ENABLED`, persetujuan owner, API key server-side, request limit positif, Place ID valid, CSRF, rate limit, dan aksi muat dari pengguna. Provider meminta foto dan URI Maps, bukan `reviews`.
+**Keputusan:** Kode, route, dan konfigurasi Google Places API (New) dihapus. Aplikasi tidak melakukan request Google untuk mengumpulkan foto dan tidak melakukan scraping, browser automation, atau pembacaan sesi akun.
 
-**Alasan:** Tidak ada API key live atau persetujuan biaya/kebijakan yang diberikan. Request limit hanya menghitung panggilan, bukan memberi pagu biaya. Billing, Cloud quota, pembatasan key, dan budget alert harus dikonfigurasi terpisah.
+**Alasan:** Brief aktif melarang Google Maps API. Selain itu, Places API memberi foto terkait lokasi tetapi bukan jaminan media yang terikat pada review tertentu. Kode/config lama tidak boleh dibiarkan sebagai jalur yang dapat diaktifkan diam-diam.
 
-## 5. Foto Places bersifat transient dan display-only
+## 5. Registry provider kosong dan unduhan ditutup
 
-**Keputusan:** Hasil hanya ditampilkan lewat URL media/atribusi yang disediakan provider. Aplikasi tidak menyimpan bytes atau nama resource foto dan tidak menawarkan tombol simpan/unduh atau ZIP.
+**Keputusan:** Ditambahkan kontrak provider generik yang memerlukan hak display serta hak download eksplisit per item. Registry default kosong. Galeri menampilkan status unavailable; tidak ada tombol upload atau download.
 
-**Alasan:** API tidak menjamin foto khusus review pelanggan, dan akses tampilan bukan izin arsip/redistribusi. UI harus menyertakan atribusi dan link sumber sesuai ketentuan yang berlaku. Perilaku cache browser/CDN pihak ketiga di luar kendali aplikasi harus diungkapkan.
+**Alasan:** Google Business Profile API memang mempunyai `reviewMediaItems`, tetapi akses dibatasi ke lokasi yang dapat diakses akun ber-OAuth dan proyek yang disetujui. Syarat yang diperiksa tidak memberi hak umum untuk menyalin atau mengunduh foto pelanggan. Yelp, Tripadvisor, dan Foursquare juga tidak membuktikan akses ke foto review Google beserta izin download. Detail ada di [evaluasi sumber foto](PHOTO-SOURCE-OPTIONS.md).
 
-## 6. Manual upload dihapus; legacy tidak dihapus otomatis
+## 6. Upload manual dihapus; legacy tidak dihapus otomatis
 
-**Keputusan:** Route, controller, repository, service, validation, UI/JS, schema baru, konfigurasi, dan tes upload manual dihapus. Migration baru hanya membuat tabel yang belum ada. Tidak ada `DROP`, pengubahan tabel legacy, atau penghapusan folder lama.
+**Keputusan:** Alur manual upload sudah tidak ada di route/controller/repository/service/UI/schema instalasi baru. Migration hanya membuat tabel yang belum ada. Tidak ada `DROP`, perubahan tabel legacy, atau penghapusan folder lama.
 
-**Alasan:** Pemilik mengubah arah produk secara eksplisit, tetapi data upload dari instalasi lama perlu keputusan retensi terpisah. Cleanup mengecualikan proyek/sesi yang terhubung baris `manual_photos` lama agar cascade FK tidak menghapus foto otomatis. Operator wajib backup sebelum menghapus tabel/file legacy secara manual.
+**Alasan:** Foto lama dari instalasi terdahulu perlu keputusan retensi terpisah. Cleanup menahan proyek/sesi yang terkait baris `manual_photos` lama agar cascade FK tidak menghapusnya otomatis. Operator perlu backup sebelum memutuskan penghapusan manual.
 
 ## 7. Monitoring dan cleanup
 
-**Keputusan:** `php bin/storage-report.php` hanya melaporkan ukuran estimated database, jumlah proyek/sesi, request provider, serta keberadaan data/file legacy. `php bin/cleanup.php` menghapus proyek expired baru dan log lama.
+**Keputusan:** `php bin/storage-report.php` hanya melaporkan kapasitas dan status proyek/legacy. `php bin/cleanup.php` menghapus proyek expired baru dan log lama.
 
-**Alasan:** Storage monitoring tetap penting bagi proyek sementara. Repository tidak memilih atau mem-provision host, jadi operator bertanggung jawab pada cron/scheduler dan pemantauan hasil.
+**Alasan:** Storage monitoring tetap penting bagi proyek sementara. Operator bertanggung jawab menjadwalkan cleanup harian.
 
-## Sumber kebijakan provider
+## Referensi resmi
 
-[1] [Place Photos API (New)](https://developers.google.com/maps/documentation/places/web-service/place-photos) menjelaskan permintaan foto dan atribusi.
-[2] [Google Maps Platform Places API Policies](https://developers.google.com/maps/documentation/places/web-service/policies) menjelaskan penggunaan konten dan kebijakan penyimpanan.
+- [Google Business Profile Review resource](https://developers.google.com/my-business/reference/rest/v4/accounts.locations.reviews)
+- [Google Business Profile API policies](https://developers.google.com/my-business/content/policies)
+- [Google Business Profile API prerequisites](https://developers.google.com/my-business/content/prereqs)
+- [Google Business Profile API FAQ](https://developers.google.com/my-business/content/faq)
+- [Google APIs Terms](https://developers.google.com/terms)
+- [Google Maps Platform Terms](https://cloud.google.com/maps-platform/terms)

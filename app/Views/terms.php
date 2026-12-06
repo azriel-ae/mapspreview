@@ -14,18 +14,18 @@ use Placefolio\Core\Security;
 <main class="gallery-shell legal-copy">
   <p class="eyebrow">PLACEFOLIO</p>
   <h1>Syarat penggunaan</h1>
-  <p>Placefolio membantu membaca informasi yang tertanam di tautan Google Maps dan menampilkan foto dari sumber resmi apabila pemilik aplikasi mengaktifkan integrasi yang sesuai. Placefolio tidak melakukan scraping, tidak mengakses akun Google, serta tidak mengambil teks ulasan atau profil reviewer.</p>
+  <p>Placefolio memvalidasi dan membaca komponen yang tertanam pada tautan Google Maps. Saat ini tidak ada provider foto ulasan yang terhubung. Situs tidak memakai Google Maps API, tidak melakukan scraping, tidak mengakses akun Google, tidak mengunggah foto manual, dan tidak mengambil teks ulasan atau identitas reviewer.</p>
 
-  <h2>Penggunaan foto</h2>
-  <p>Foto Places API yang mungkin ditampilkan hanya bersifat sementara. Placefolio menampilkan atribusi dan tautan sumber yang disediakan API, tetapi tidak mengarsipkan foto atau menyediakan tombol simpan maupun unduh. Pengguna tidak boleh menganggap akses tampilan sebagai lisensi untuk menyalin atau menggunakan kembali foto.</p>
-  <p>Places API dapat mengembalikan foto terkait lokasi, tetapi tidak menjamin foto yang hanya dilampirkan pada ulasan pelanggan. Placefolio tidak menegaskan bahwa setiap foto yang terlihat berasal dari ulasan.</p>
+  <h2>Foto dan hak penggunaan</h2>
+  <p>Placefolio tidak menampilkan foto contoh, tidak mengarsipkan gambar Google, dan tidak menyediakan tombol unduh. Foto yang terlihat di Google Maps tetap tunduk pada hak pemilik konten dan ketentuan sumbernya. Akses ke URL atau pratinjau bukan lisensi untuk menyalin, menyimpan, membagikan, atau menggunakan kembali foto.</p>
+  <p>Sumber resmi Business Profile API dapat memberikan media yang terasosiasi dengan review untuk listing yang memang dikelola pengguna API. Namun API memerlukan akses dan OAuth, sedangkan ketentuan yang diperiksa tidak memberi hak umum untuk mengunduh foto pelanggan. Placefolio tidak mengaktifkan sumber tersebut atau mengklaim foto ulasan tersedia.</p>
 
   <h2>Tautan Google Maps dan layanan pihak ketiga</h2>
-  <p>Informasi lokasi dibaca dari URL yang Anda tempel. Tautan pendek dikenali, tetapi tidak dibuka otomatis. Jika Anda memilih untuk membuka listing, browser Anda akan terhubung ke Google Maps dan tunduk pada <a href="https://cloud.google.com/maps-platform/terms" rel="noopener noreferrer" target="_blank">Ketentuan Google Maps Platform</a> serta <a href="https://policies.google.com/privacy" rel="noopener noreferrer" target="_blank">Kebijakan Privasi Google</a>. Placefolio tidak menjamin semua informasi lokasi dapat dibaca dari URL.</p>
+  <p>Informasi yang ditempel dibaca secara lokal; tautan pendek tidak dibuka otomatis. Jika Anda memilih untuk membuka listing, browser Anda akan terhubung ke Google Maps dan tunduk pada <a href="https://cloud.google.com/maps-platform/terms" rel="noopener noreferrer" target="_blank">Ketentuan Google Maps Platform</a> serta <a href="https://policies.google.com/privacy" rel="noopener noreferrer" target="_blank">Kebijakan Privasi Google</a>. Placefolio tidak menjamin semua informasi lokasi dapat dibaca dari URL atau bahwa hasil parser mengidentifikasi listing dengan benar.</p>
   <p>Akses proyek sementara diikat pada cookie sesi anonim. Proyek berakhir maksimal setelah tujuh hari dan dapat dihapus ketika job cleanup host berjalan. Tidak ada akun atau pemulihan proyek berbasis login.</p>
 
-  <h2>Ketersediaan dan konfigurasi</h2>
-  <p>Places API bersifat opsional, tidak aktif secara default, dan dapat menimbulkan biaya bagi pemilik aplikasi. Batas request aplikasi bukan plafon biaya. Ketersediaan foto bergantung pada konfigurasi, quota, billing, jaringan, Place ID, dan respons layanan Google. Pemilik aplikasi bertanggung jawab atas pengaturan integrasi, atribusi, dan kepatuhan ketentuan platform.</p>
+  <h2>Ketersediaan</h2>
+  <p>Galeri hanya menampilkan foto bila kelak tersedia provider yang terdaftar dan memiliki hak tampilan untuk foto tersebut. Tombol unduh hanya dapat ditambahkan bagi item yang secara khusus memiliki izin unduh yang sesuai. Tidak ada provider seperti itu yang saat ini dikonfigurasi.</p>
   <p class="permission-note">Dokumen ini adalah informasi produk dan bukan nasihat hukum. Operator situs perlu meninjau kecukupan syarat ini sebelum peluncuran publik.</p>
 </main>
 <footer class="site-footer"><span>© <?= date('Y') ?> Placefolio</span><a href="/privacy">Kebijakan privasi</a></footer>

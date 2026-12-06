@@ -10,8 +10,9 @@ spl_autoload_register(static function (string $class): void {
 
 use Placefolio\Core\Database;
 use Placefolio\Core\SessionManager;
-use Placefolio\Services\GooglePlacesPhotoProvider;
 use Placefolio\Services\LocationResolver;
+use Placefolio\Services\PhotoCollectionProviderInterface;
+use Placefolio\Services\PhotoProviderRegistry;
 
 $tests = 0;
 $failures = [];
@@ -25,6 +26,7 @@ $result = $resolver->resolve('https://www.google.com/maps/place/Some+Cafe/@37.56
 $assert($result['valid'] && $result['status'] === 'resolved', 'full Maps link accepted');
 $assert($result['display_name'] === 'Some Cafe', 'place label extracted from URL');
 $assert($result['latitude'] === 37.5665 && $result['longitude'] === 126.978, 'coordinates parsed locally');
+$assert(!str_contains($result['message'], 'Places') && str_contains($result['message'], 'belum terhubung'), 'resolver does not imply the removed Places integration can be enabled');
 $result = $resolver->resolve('https://www.google.com/maps/search/?api=1&query=Central+Park&query_place_id=ChIJ12345');
 $assert($result['valid'] && $result['display_name'] === 'Central Park', 'search query extracted');
 $assert($result['place_id'] === 'ChIJ12345', 'Place ID parsed from URL text');
@@ -41,13 +43,18 @@ $result = $resolver->resolve('https://www.google.com/maps/place/Without+ID');
 $assert($result['valid'] && $result['place_id'] === null, 'a valid place URL may not contain a Place ID');
 $assert(!$resolver->resolve('javascript://google.com/maps/place/Test')['valid'], 'active/non-HTTPS schemes rejected');
 
-$_ENV['GOOGLE_PLACES_ENABLED'] = 'false';
-$_ENV['GOOGLE_PLACES_OWNER_APPROVED'] = 'false';
-$_ENV['GOOGLE_PLACES_API_KEY'] = '';
-$_ENV['GOOGLE_PLACES_MONTHLY_REQUEST_LIMIT'] = '0';
-$providerReadiness = GooglePlacesPhotoProvider::readiness();
-$assert($providerReadiness['enabled'] === false && count($providerReadiness['reasons']) >= 4, 'Google photo provider requires enablement, owner approval, API key, and request cap');
-unset($_ENV['GOOGLE_PLACES_ENABLED'], $_ENV['GOOGLE_PLACES_OWNER_APPROVED'], $_ENV['GOOGLE_PLACES_API_KEY'], $_ENV['GOOGLE_PLACES_MONTHLY_REQUEST_LIMIT']);
+$emptyRegistry = new PhotoProviderRegistry();
+$providerStatus = $emptyRegistry->availabilityFor(['place_id' => 'ChIJ12345']);
+$assert($providerStatus['available'] === false && $providerStatus['provider'] === null, 'no source is registered for arbitrary Maps URLs');
+$assert(str_contains($providerStatus['message'], 'tidak mengirim permintaan foto'), 'empty registry explains no photo request is made');
+$stubProvider = new class implements PhotoCollectionProviderInterface {
+    public function code(): string { return 'licensed-test-provider'; }
+    public function supports(array $location): bool { return ($location['place_id'] ?? null) === 'ChIJ12345'; }
+    public function collect(array $location): array { return []; }
+};
+$registered = new PhotoProviderRegistry([$stubProvider]);
+$assert($registered->providerFor(['place_id' => 'ChIJ12345']) === $stubProvider, 'registry selects an explicitly registered provider by location');
+$assert($registered->providerFor(['place_id' => 'OTHER']) === null, 'registry does not use a provider outside its declared location scope');
 
 $_ENV['SESSION_TTL_DAYS'] = '30';
 $assert(SessionManager::lifetimeDays() === 7, 'temporary project retention cannot exceed seven days');
@@ -75,24 +82,25 @@ $assert($invalidUrlIsSafe, 'unsupported database URL is rejected without exposin
 unset($_ENV['DATABASE_URL'], $_ENV['TEST_CONFIG_ZERO']);
 
 $root = dirname(__DIR__);
-$databaseClass = file_get_contents($root . '/app/Core/Database.php');
 $controller = file_get_contents($root . '/app/Controllers/LocationController.php');
 $routes = file_get_contents($root . '/public/index.php');
+$security = file_get_contents($root . '/app/Core/Security.php');
 $script = file_get_contents($root . '/public/assets/app.js');
 $schema = file_get_contents($root . '/database/schema.sql');
 $migration = file_get_contents($root . '/bin/migrate.php');
 $view = file_get_contents($root . '/app/Views/gallery.php');
-$assert(is_string($controller) && str_contains($controller, 'GooglePlacesPhotoProvider::readiness()') && str_contains($controller, 'verifyCsrf'), 'provider endpoint is gated and CSRF-checked');
-$assert(is_string($routes) && str_contains($routes, "'/maps-photos'") && !str_contains($routes, '/photos/' . 'upload'), 'photo provider route remains and legacy upload route is absent');
+$envExample = file_get_contents($root . '/.env.example');
+$assert(is_string($controller) && str_contains($controller, 'LocationResolver') && !str_contains($controller, 'GooglePlaces'), 'controller keeps local resolution and has no active Places provider');
+$assert(is_string($routes) && !str_contains($routes, '/maps-photos') && !str_contains($routes, '/photos/' . 'upload'), 'photo API and legacy upload routes are absent');
+$assert(is_string($security) && !str_contains($security, 'googleusercontent.com'), 'CSP does not allow an unused external Google photo host');
 $assert(is_string($routes) && !str_contains($routes, '/photos/' . 'view') && !str_contains($routes, '/photos/' . 'delete'), 'legacy photo view and delete routes are absent');
 $assert(is_string($schema) && preg_match('/^CREATE TABLE (?!IF NOT EXISTS)/m', $schema) === 0, 'all new schema table definitions are idempotent');
 $assert(is_string($schema) && !str_contains($schema, 'manual_photos') && !str_contains($schema, 'blob_data'), 'new schema has no upload-specific tables or BLOBs');
 $assert(is_string($migration) && !preg_match('/\b(?:ALTER|DROP)\s+TABLE\b/i', $migration), 'migration never changes or drops existing tables');
-$assert(is_string($databaseClass) && str_contains($databaseClass, 'assertTestDatabaseTarget') && str_contains($databaseClass, 'SELECT DATABASE()') && str_contains($databaseClass, 'placefolio_test'), 'APP_ENV=test connection is restricted to the verified disposable database');
-$assert(is_string($script) && str_contains($script, 'select-all-photos') && str_contains($script, 'photo-select') && !str_contains($script, '/photos/' . 'view'), 'transient photo selection exists without local photo serving');
-$assert(is_string($script) && str_contains($script, 'card.dataset.photoCard ='), 'rendered photo cards are included in filter and selection queries');
-$assert(is_string($view) && str_contains($view, 'download_eligible') === false && str_contains($view, 'Muat foto Places'), 'gallery exposes only the transient provider action and no download control');
-$assert(is_string($view) && str_contains($view, 'Tidak ada permintaan foto yang dikirim') && str_contains($view, 'Placefolio tidak menampilkan gambar contoh'), 'gallery explains disabled provider and uses an explicit no-placeholder empty state');
+$assert(is_string($script) && !str_contains($script, 'fetch(') && !str_contains($script, 'maps-photos'), 'browser script sends no photo-provider requests');
+$assert(is_string($view) && !str_contains($view, 'download_eligible') && !str_contains($view, 'type="file"') && !str_contains($view, 'Muat foto Places'), 'gallery has no upload or download affordance');
+$assert(is_string($view) && str_contains($view, 'Belum ada foto untuk ditampilkan') && str_contains($view, 'tidak membuat foto contoh'), 'gallery has an honest empty state without dummy photos');
+$assert(is_string($envExample) && !str_contains($envExample, 'GOOGLE_PLACES_'), 'example environment contains no Google Places API configuration');
 
 if ($failures !== []) {
     fwrite(STDERR, 'FAIL (' . count($failures) . '/' . $tests . '): ' . implode('; ', $failures) . PHP_EOL);

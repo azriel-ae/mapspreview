@@ -7,13 +7,10 @@ if [[ "${APP_ENV:-}" != "test" || "${DB_NAME:-}" != "placefolio_test" ]]; then
 fi
 command -v curl >/dev/null || { echo "curl is required." >&2; exit 2; }
 export APP_SESSION_SECURE=false
-export GOOGLE_PLACES_ENABLED=false
-export GOOGLE_PLACES_OWNER_APPROVED=false
-export GOOGLE_PLACES_API_KEY=
-export GOOGLE_PLACES_MONTHLY_REQUEST_LIMIT=0
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
 php -r 'require $argv[1]."/app/Core/Database.php"; $u=\Placefolio\Core\Database::env("DATABASE_URL"); $dbn=$u!==null ? rawurldecode(ltrim((string)(parse_url($u, PHP_URL_PATH) ?: ""), "/")) : \Placefolio\Core\Database::env("DB_NAME"); if (\Placefolio\Core\Database::env("APP_ENV")!=="test" || $dbn!=="placefolio_test") { fwrite(STDERR,"Refusing HTTP smoke test: effective DB target is not placefolio_test.\\n"); exit(2); } $db=\Placefolio\Core\Database::connection(); if ((string)$db->query("SELECT DATABASE()")->fetchColumn()!=="placefolio_test") { fwrite(STDERR,"Refusing HTTP smoke test: connected DB is not placefolio_test.\\n"); exit(2); }' "$root"
+usage_baseline="$(php -r 'require $argv[1]."/app/Core/Database.php"; $db=\Placefolio\Core\Database::connection(); if ((string)$db->query("SELECT DATABASE()")->fetchColumn()!=="placefolio_test") exit(2); echo (int)$db->query("SELECT COALESCE(MAX(id),0) FROM api_usage")->fetchColumn();' "$root")"
 tmp="$(mktemp -d)"
 port="$(python3 - <<'PY'
 import socket
@@ -31,6 +28,7 @@ cleanup() {
   if [[ -n "$project_id" ]]; then
     php -r 'require $argv[1]."/app/Core/Database.php"; $db=\Placefolio\Core\Database::connection(); $q=$db->prepare("DELETE a FROM api_usage a JOIN anonymous_sessions s ON s.id=a.session_id JOIN temporary_workspaces w ON w.anonymous_session_id=s.id JOIN projects p ON p.workspace_id=w.id WHERE p.id=UNHEX(?)"); $q->execute([$argv[2]]); $q=$db->prepare("UPDATE anonymous_sessions s JOIN temporary_workspaces w ON w.anonymous_session_id=s.id JOIN projects p ON p.workspace_id=w.id SET s.expires_at=DATE_SUB(NOW(),INTERVAL 1 DAY), w.expires_at=DATE_SUB(NOW(),INTERVAL 1 DAY), p.expires_at=DATE_SUB(NOW(),INTERVAL 1 DAY) WHERE p.id=UNHEX(?)"); $q->execute([$argv[2]]); require $argv[1]."/bin/cleanup.php";' "$root" "$project_id" >/dev/null 2>&1 || true
   fi
+  php -r 'require $argv[1]."/app/Core/Database.php"; $db=\Placefolio\Core\Database::connection(); if ((string)$db->query("SELECT DATABASE()")->fetchColumn()!=="placefolio_test") exit(2); $q=$db->prepare("DELETE FROM api_usage WHERE id > ?"); $q->execute([(int)$argv[2]]);' "$root" "$usage_baseline" >/dev/null 2>&1 || true
   rm -rf "$tmp"
 }
 trap cleanup EXIT
@@ -58,15 +56,12 @@ status="$(curl --silent --show-error --cookie "$tmp/cookies" --cookie-jar "$tmp/
 [[ "$status" == "200" ]] || { echo "Resolve returned HTTP $status." >&2; exit 1; }
 project_id="$(grep -oE 'data-project-id="[a-f0-9]{32}"' "$tmp/gallery.html" | head -1 | sed -E 's/.*data-project-id="([a-f0-9]{32})"/\1/')"
 [[ -n "$project_id" ]] || { echo "Resolve did not create a persisted project." >&2; exit 1; }
-grep -q 'belum diaktifkan oleh pemilik aplikasi' "$tmp/gallery.html" || { echo "Provider-disabled state was not clear." >&2; exit 1; }
-grep -q 'Foto belum dimuat' "$tmp/gallery.html" || { echo "Honest initial empty state was not rendered." >&2; exit 1; }
+grep -q 'Belum ada sumber yang berizin dan terhubung' "$tmp/gallery.html" || { echo "Empty provider registry state was not clear." >&2; exit 1; }
+grep -q 'Belum ada foto untuk ditampilkan' "$tmp/gallery.html" || { echo "Honest initial empty state was not rendered." >&2; exit 1; }
 ! grep -Eq 'type="file"|/photos/(upload|view|delete)' "$tmp/gallery.html" || { echo "A legacy media control or path remains in the rendered gallery." >&2; exit 1; }
 
-status="$(curl --silent --show-error --cookie "$tmp/cookies" -o "$tmp/csrf-error.json" -w '%{http_code}' -X POST "$base/maps-photos" --data-urlencode "project_id=$project_id")"
-[[ "$status" == "419" ]] || { echo "Provider endpoint without CSRF returned HTTP $status, expected 419." >&2; exit 1; }
-status="$(curl --silent --show-error --cookie "$tmp/cookies" -o "$tmp/provider-disabled.json" -w '%{http_code}' -X POST "$base/maps-photos" -H "X-CSRF-Token: $token" --data-urlencode "project_id=$project_id")"
-[[ "$status" == "503" ]] || { echo "Disabled provider returned HTTP $status, expected 503." >&2; exit 1; }
-grep -q 'nonaktif' "$tmp/provider-disabled.json" || { echo "Provider-disabled response was not explicit." >&2; exit 1; }
+status="$(curl --silent --show-error --cookie "$tmp/cookies" -o /dev/null -w '%{http_code}' -X POST "$base/maps-photos" --data-urlencode "project_id=$project_id")"
+[[ "$status" == "404" ]] || { echo "Removed Google photo endpoint returned HTTP $status, expected 404." >&2; exit 1; }
 
 for legacy_path in '/photos/upload' '/photos/view?id=0123456789abcdef0123456789abcdef' '/photos/delete' '/photos/delete-selected'; do
   status="$(curl --silent --show-error --cookie "$tmp/cookies" -o /dev/null -w '%{http_code}' -X POST "$base$legacy_path")"
@@ -81,4 +76,4 @@ cleanup_output="$(php "$root/bin/cleanup.php")"
 grep -q '1 expired projects' <<< "$cleanup_output" || { echo "Cleanup did not expire the smoke-test project: $cleanup_output" >&2; exit 1; }
 project_id=""
 
-printf 'PASS: HTTP smoke assertions (CSRF, local Maps resolve, transient gallery, provider-disabled, removed media routes, session isolation, cleanup).\n'
+printf 'PASS: HTTP smoke assertions (CSRF, local Maps resolve, honest empty gallery, removed Google photo endpoint/media routes, session isolation, cleanup).\n'

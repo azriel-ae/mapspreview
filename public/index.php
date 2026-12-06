@@ -66,10 +66,6 @@ try {
         $controller->gallery();
         return;
     }
-    if ($method === 'POST' && $path === '/maps-photos') {
-        $controller->mapsPhotos();
-        return;
-    }
     if ($method === 'GET' && $path === '/terms') {
         require dirname(__DIR__) . '/app/Views/terms.php';
         return;

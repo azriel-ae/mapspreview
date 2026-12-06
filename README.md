@@ -1,24 +1,24 @@
 # Placefolio
 
-Placefolio adalah aplikasi PHP Native untuk mencari foto terkait lokasi dari tautan Google Maps melalui sumber resmi yang dikonfigurasi pemilik aplikasi. Pengguna menempelkan tautan, Placefolio membaca komponen URL secara lokal, lalu membuat proyek anonim sementara. Jika Places API (New) diaktifkan, foto dapat diminta atas tindakan pengguna dan ditampilkan sementara bersama atribusi.
+Placefolio mempertahankan alur Google Maps URL → pembacaan lokal → proyek anonim sementara. Tujuan produk tetap mengumpulkan foto yang dilampirkan pada ulasan Google Maps, tetapi saat ini tidak ada sumber yang memenuhi sekaligus akses ke lokasi publik sembarang dan hak unduh foto. Karena itu aplikasi **belum mengambil atau menampilkan foto ulasan** dan tidak membuat galeri palsu.
 
-Aplikasi tidak melakukan scraping, tidak mengikuti short link otomatis, tidak membaca teks ulasan atau profil reviewer, dan tidak menyimpan atau menyediakan unduhan foto Places. API tidak menjamin hasilnya khusus foto pelanggan yang dilampirkan pada ulasan. Tanpa konfigurasi API, Placefolio tetap memvalidasi URL dan membuka tautan Maps atas klik pengguna, tetapi tidak memperoleh foto.
+## Yang tersedia saat ini
 
-## Fitur
+- Memvalidasi tautan HTTPS Google Maps melalui allowlist host dan membaca label, Place ID, serta koordinat yang memang tertanam di URL. Resolver tidak mengirim HTTP/DNS request dan tidak memperluas short link; informasi dari URL tidak dianggap verifikasi listing.
+- Membuat proyek sementara tanpa login/registrasi, terikat pada sesi anonim HttpOnly dan hash sesi. Retensi proyek/sesi baru dibatasi maksimal tujuh hari.
+- Menampilkan halaman galeri dengan status sumber foto yang jujur dan link eksternal untuk membuka Google Maps.
+- Menyediakan kontrak `PhotoCollectionProviderInterface` dan registry kosong sebagai titik integrasi provider berizin. Registry default tidak mengirim request dan tidak mengizinkan display/download tanpa provider yang sengaja didaftarkan.
+- Menyediakan cleanup proyek expired dan storage report read-only.
 
-- Validasi URL HTTPS Google Maps melalui allowlist host dan parsing lokal untuk label, Place ID, serta koordinat yang tertanam. Resolver tidak mengirim HTTP/DNS request dan tidak memperluas tautan pendek.
-- Proyek sementara tanpa akun, terikat pada sesi anonim HttpOnly dan isolasi hash sesi. Retensi proyek/sesi baru dibatasi maksimal tujuh hari.
-- Provider Google Places API (New) server-side yang default nonaktif. Provider meminta field foto dan URI sumber, tidak meminta `reviews`, menerapkan rate limit dan penghitung request bulanan, serta tidak menyimpan bytes/nama resource foto.
-- Galeri transient dengan status loading/error/empty yang jujur, grid foto responsif, atribusi dan tautan sumber, preview, seleksi sementara, filter, dan sortir.
-- Job cleanup untuk proyek/session kedaluwarsa serta storage report read-only untuk jumlah proyek, ukuran estimasi database, request provider, dan sisa legacy.
+Tidak ada integrasi Google Maps API aktif, scraping, otomasi akun Google, teks ulasan, identitas reviewer, upload manual, foto contoh, atau tombol download. Endpoint foto lama telah dihapus. Foto individual hanya boleh ditambahkan jika provider membuktikan hak display dan hak download untuk item tersebut.
 
-## Batasan penting
+## Mengapa belum ada foto
 
-Foto hanya diminta bila Place ID terbaca dari URL dan operator telah mengaktifkan semua gate. Foto ditampilkan melalui URL penyedia Google dengan atribusi; Placefolio tidak menyimpan hasilnya dan tidak menyediakan tombol download. Pemilik harus mengatur billing, quota, pembatasan API key, dan budget alert Google Cloud. `GOOGLE_PLACES_MONTHLY_REQUEST_LIMIT` membatasi jumlah request, bukan nilai uang dan bukan jaminan hard cap biaya. Tidak ada request Places API live yang dikirim selama pengembangan/test ini; provider diuji dengan transport mock.
+Google Business Profile API mempunyai `reviewMediaItems` yang memang terkait dengan review, tetapi hanya dapat dipakai untuk lokasi yang dapat diakses akun terotorisasi. Akses perlu persetujuan proyek dan OAuth; aturan yang diperiksa tidak memberikan hak umum untuk menyalin atau mengunduh foto pelanggan. Sumber Yelp, Tripadvisor, dan Foursquare yang ditinjau bukan sumber foto yang melekat pada ulasan Google dengan hak unduh yang jelas. Detail dan sumber resmi ada di [evaluasi sumber foto](docs/PHOTO-SOURCE-OPTIONS.md).
 
 ## Menjalankan lokal
 
-Kebutuhan utama: PHP 8.3+ dengan `pdo_mysql` dan `mbstring`; MySQL 8+; Apache `mod_rewrite` atau Nginx/PHP-FPM. Docker tidak diperlukan. phpMyAdmin opsional.
+Kebutuhan utama: PHP 8.3+ dengan `pdo_mysql` dan `mbstring`; MySQL 8+; Apache `mod_rewrite` atau Nginx/PHP-FPM. Docker tidak diperlukan; phpMyAdmin opsional.
 
 ```sh
 # Jangan menimpa .env lokal yang sudah ada
@@ -28,15 +28,9 @@ php bin/migrate.php
 php -S 127.0.0.1:8080 -t public public/index.php
 ```
 
-Buka `http://127.0.0.1:8080`. Atur `.env` lokal dengan DB aplikasi Anda. Root tanpa password hanya layak untuk development di mesin lokal; deployment publik harus memakai akun database terpisah dengan hak minimum, HTTPS, dan environment `APP_ENV=production`. Jangan unggah `.env` ke document root.
+Buka `http://127.0.0.1:8080`. Atur `.env` lokal dengan database aplikasi Anda. Root tanpa password hanya layak untuk development lokal; deployment publik harus memakai akun database terpisah dengan hak minimum, HTTPS, dan `APP_ENV=production`. Jangan unggah `.env` ke document root. Tidak ada API key Google yang perlu dimasukkan.
 
-Migrasi membuat tabel yang belum ada dengan `CREATE TABLE IF NOT EXISTS`. Migrasi tidak menjalankan `ALTER` atau `DROP`. Tabel/file upload manual dari instalasi sebelumnya sengaja dibiarkan sebagai legacy dan tidak dibaca aplikasi baru. Sebelum operator menghapusnya, lakukan backup dan tinjau data serta foreign key lama. Cleanup mempertahankan proyek kedaluwarsa yang masih terkait baris foto legacy agar cascade lama tidak menghapus data tanpa keputusan operator.
-
-## Konfigurasi Places API (opsional)
-
-Default di `.env.example` selalu nonaktif: `GOOGLE_PLACES_ENABLED=false`, `GOOGLE_PLACES_OWNER_APPROVED=false`, key kosong, dan limit nol. Untuk mengaktifkan, pemilik aplikasi perlu menetapkan key server-side yang dibatasi, persetujuan, `GOOGLE_PLACES_MAX_PHOTOS_PER_PLACE`, serta `GOOGLE_PLACES_MONTHLY_REQUEST_LIMIT` positif. Siapkan billing/quota/budget Google Cloud terlebih dahulu. Pengguna akhir tidak memasukkan API key atau login Google.
-
-Places API mengembalikan foto terkait tempat, bukan jaminan foto khusus review pelanggan. Provider menyertakan atribusi dan tautan Maps dari API. Tidak tersedia unduh melalui Placefolio.
+Migrasi hanya menjalankan `CREATE TABLE IF NOT EXISTS`; tidak menjalankan `ALTER` atau `DROP`. Tabel/file upload manual dari instalasi lama sengaja dibiarkan sebagai legacy dan tidak dibaca aplikasi baru. Cleanup menahan proyek kedaluwarsa yang masih terhubung baris foto legacy. Backup dan tinjau data sebelum menghapus legacy secara manual.
 
 ## Tes dan operasi
 
@@ -46,7 +40,7 @@ php bin/migrate.php --check
 find app public bin tests -name '*.php' -print0 | xargs -0 -n1 php -l
 ```
 
-Tes database dan HTTP hanya boleh diarahkan ke database disposable `placefolio_test`, memakai akun terbatas untuk database tersebut. Pada `APP_ENV=test`, lapisan koneksi sendiri menolak target selain `placefolio_test` dan mengonfirmasi `SELECT DATABASE()`; integration/HTTP suite juga memeriksa target efektif termasuk `DATABASE_URL` sebelum write.
+Tes MySQL/HTTP hanya boleh diarahkan ke database disposable `placefolio_test`. Pada `APP_ENV=test`, koneksi aplikasi menolak target selain `placefolio_test` dan mengonfirmasi `SELECT DATABASE()` sebelum write. Contoh:
 
 ```sh
 APP_ENV=test DB_NAME=placefolio_test DB_USER=placefolio_test_user DB_PASSWORD='temporary-test-password' php bin/migrate.php
@@ -54,6 +48,6 @@ APP_ENV=test DB_NAME=placefolio_test DB_USER=placefolio_test_user DB_PASSWORD='t
 APP_ENV=test DB_NAME=placefolio_test DB_USER=placefolio_test_user DB_PASSWORD='temporary-test-password' bash tests/http_smoke.sh
 ```
 
-Jangan jalankan tes pada database aplikasi `maps`. Lihat [status dan hasil uji terakhir](docs/PROGRESS.md) dan [petunjuk deployment](docs/DEPLOYMENT.md).
+Jangan jalankan tes atau migrasi pada database aplikasi `maps`. Lihat [deployment guide](docs/DEPLOYMENT.md), [arsitektur](docs/ARCHITECTURE.md), dan [hasil kerja terbaru](docs/PROGRESS.md).
 
-Jalankan `php bin/cleanup.php` setiap hari melalui scheduler host. `php bin/storage-report.php` memberi ringkasan read-only. Retensi maksimal tujuh hari hanya efektif untuk proyek baru jika cleanup benar-benar berjalan; data legacy yang terhubung foto sengaja ditahan sampai operator menangani dengan backup yang sesuai.
+Jalankan `php bin/cleanup.php` setiap hari melalui scheduler host. `php bin/storage-report.php` memberi ringkasan read-only. Retensi tujuh hari baru efektif jika cleanup benar-benar berjalan; data legacy tetap ditahan sampai operator menanganinya.

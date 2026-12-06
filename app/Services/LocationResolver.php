@@ -86,7 +86,7 @@ final class LocationResolver
             'canonical_url' => $canonical, 'display_name' => $label, 'place_id' => $placeId,
             'latitude' => $lat, 'longitude' => $lng,
             'message' => $status === 'resolved'
-                ? 'Informasi yang tertanam di tautan berhasil dibaca tanpa membuka listing. Foto Places hanya dapat dimuat jika operator mengaktifkan integrasi resmi.'
+                ? 'Informasi yang tertanam di tautan berhasil dibaca tanpa membuka listing. Placefolio belum terhubung ke sumber foto ulasan yang berizin.'
                 : 'Tautan Maps dikenali, tetapi tidak memuat detail lokasi yang dapat dibaca dari URL.',
         ];
     }

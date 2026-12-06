@@ -1,6 +1,6 @@
 # Menjalankan lokal dan deployment
 
-Placefolio menggunakan PHP Native 8.3+ dengan PDO MySQL dan `mbstring`, MySQL 8+, custom MVC, HTML/CSS/vanilla JavaScript. Tidak membutuhkan Docker, phpMyAdmin, atau login Google. Repository tidak memilih atau mem-provision host.
+Placefolio menggunakan PHP Native 8.3+ dengan PDO MySQL dan `mbstring`, MySQL 8+, custom MVC, HTML/CSS/vanilla JavaScript. Tidak membutuhkan Docker, phpMyAdmin, Google API, atau login Google. Repository tidak memilih atau mem-provision host.
 
 ## Setup lokal
 
@@ -18,11 +18,11 @@ Placefolio menggunakan PHP Native 8.3+ dengan PDO MySQL dan `mbstring`, MySQL 8+
 
 Akun `root` tanpa password hanya layak untuk development lokal. Server publik perlu user MySQL terpisah dengan hak minimum, password kuat, HTTPS, dan `APP_ENV=production`. phpMyAdmin opsional; tidak menjadi dependency aplikasi. Batasi hak DDL migrasi hanya pada database aplikasi.
 
-`php bin/migrate.php` hanya membuat tabel yang belum ada menggunakan `CREATE TABLE IF NOT EXISTS`. `--check` melakukan pemeriksaan statis schema. Tidak ada `ALTER` atau `DROP`. Instalasi lama dapat memiliki tabel foto manual/BLOB atau file di `storage/manual-photos/`; migration tidak menyentuhnya. Data legacy tidak dipakai alur baru. Backup database dan file sebelum operator melakukan penghapusan manual.
+`php bin/migrate.php` hanya membuat tabel yang belum ada menggunakan `CREATE TABLE IF NOT EXISTS`. Tidak ada `ALTER` atau `DROP`. Instalasi lama dapat memiliki tabel foto manual/BLOB atau file di `storage/manual-photos/`; migration tidak menyentuhnya. Backup database dan file sebelum operator melakukan penghapusan manual.
 
 ## Environment
 
-Aplikasi membaca environment proses terlebih dahulu, kemudian `.env` root repo. `.env` tidak boleh di-commit atau disajikan dari web. Contoh konfigurasi tersedia di `.env.example`.
+Aplikasi membaca environment proses terlebih dahulu, kemudian `.env` root repo. `.env` tidak boleh di-commit atau disajikan dari web. Tidak ada API key atau pengaturan layanan foto yang dibutuhkan saat ini.
 
 | Variabel | Makna |
 |---|---|
@@ -33,17 +33,12 @@ Aplikasi membaca environment proses terlebih dahulu, kemudian `.env` root repo. 
 | `APP_SESSION_SECURE` | `false` hanya untuk HTTP localhost; production mewajibkan HTTPS/Secure cookie. |
 | `SESSION_TTL_DAYS` | Retensi proyek/session, dijepit pada 1–7 hari. Cleanup harus berjalan agar baris expired terhapus. |
 | `RATE_LIMIT_PER_MINUTE` | Batas route per sesi. |
-| `GOOGLE_PLACES_ENABLED` | Harus tetap `false` kecuali semua konfigurasi dan persetujuan pemilik telah siap. |
-| `GOOGLE_PLACES_OWNER_APPROVED` | Gate persetujuan eksplisit pemilik aplikasi. |
-| `GOOGLE_PLACES_API_KEY` | Rahasia server-side; jangan tampilkan di HTML/JavaScript, repo, atau form pengguna. |
-| `GOOGLE_PLACES_MAX_PHOTOS_PER_PLACE` | Jumlah maksimum foto yang diminta provider untuk lokasi. |
-| `GOOGLE_PLACES_MONTHLY_REQUEST_LIMIT` | Batas jumlah panggilan aplikasi per periode. Nilai 0 menutup pemanggilan; bukan batas mata uang atau pengganti quota/budget Cloud. |
 
-Provider hanya dipanggil setelah pengguna menekan tombol dan URL memiliki Place ID. Sebelum enable, siapkan billing, API restriction, quota, budget alert, dan batas penggunaan Google Cloud. Tidak ada panggilan API live yang dilakukan untuk validasi perubahan ini; integrasi diuji dengan transport mock.
+Tidak ada photo provider yang didaftarkan. Registry default kosong dan halaman galeri menyatakan foto belum tersedia. Sumber masa depan harus mendapat persetujuan dan membuktikan hak tampilan/unduh sebelum kodenya diaktifkan. Lihat [evaluasi sumber foto](PHOTO-SOURCE-OPTIONS.md).
 
 ## Data dan cleanup
 
-Schema baru menyimpan anonymous sessions, temporary workspaces/projects, URL lokasi, request logs, request ledger provider, dan data cleanup. Foto Places tidak disimpan ke database atau file lokal. Storage report read-only menghitung perkiraan ukuran data+index MySQL, proyek aktif/expired, workspace/session, request provider bulan ini, serta jejak file/data legacy.
+Schema baru menyimpan anonymous sessions, temporary workspaces/projects, URL lokasi, request logs, ledger generik provider, data cleanup, dan activity logs. Aplikasi tidak menyimpan foto atau reviewer data. Storage report read-only menghitung perkiraan ukuran data+index MySQL, proyek aktif/expired, workspace/session, request provider yang tercatat, serta jejak file/data legacy.
 
 Jadwalkan cleanup harian pada host:
 
@@ -51,7 +46,7 @@ Jadwalkan cleanup harian pada host:
 cd /path/to/mapspreview && php bin/cleanup.php
 ```
 
-Retensi proyek baru dibatasi maksimal tujuh hari, tetapi data baru benar-benar dihapus hanya jika command ini berjalan. Pada instalasi lama, cleanup secara sengaja tidak menghapus proyek/sesi yang masih mempunyai relasi ke baris `manual_photos`; foreign key lama dapat cascade ke foto legacy. Report akan menunjukkan legacy yang masih ada. Setelah backup dan evaluasi, operator dapat menghapus data/tabel/file lama secara manual. Command ini tidak menghapus file di direktori legacy.
+Retensi proyek baru dibatasi maksimal tujuh hari, tetapi data baru benar-benar dihapus hanya jika command ini berjalan. Pada instalasi lama, cleanup sengaja tidak menghapus proyek/sesi yang masih mempunyai relasi ke baris `manual_photos`; foreign key lama dapat cascade ke foto legacy. Report akan menunjukkan legacy yang masih ada. Setelah backup dan evaluasi, operator dapat menghapus data/tabel/file lama secara manual. Command ini tidak menghapus file di direktori legacy.
 
 Untuk memeriksa kapasitas dan antrean cleanup:
 
@@ -75,7 +70,7 @@ php bin/migrate.php --check
 find app public bin tests -name '*.php' -print0 | xargs -0 -n1 php -l
 ```
 
-Integration dan HTTP test hanya menggunakan disposable `placefolio_test`. Jika `APP_ENV=test`, lapisan koneksi menolak nama DB efektif dari `DATABASE_URL`/`DB_NAME` yang bukan `placefolio_test`, lalu mengonfirmasi `SELECT DATABASE()` sebelum mengembalikan koneksi; suite juga memeriksa target sebelum write.
+Integration dan HTTP test hanya menggunakan disposable `placefolio_test`. Jika `APP_ENV=test`, lapisan koneksi menolak nama DB efektif dari `DATABASE_URL`/`DB_NAME` yang bukan `placefolio_test`, lalu mengonfirmasi `SELECT DATABASE()` sebelum mengembalikan koneksi; suite mengulang pemeriksaan target sebelum write.
 
 ```sh
 APP_ENV=test DB_NAME=placefolio_test DB_USER=placefolio_test_user DB_PASSWORD='temporary-test-password' php bin/migrate.php
