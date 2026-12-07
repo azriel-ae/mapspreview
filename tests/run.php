@@ -33,6 +33,8 @@ $assert($result['place_id'] === 'ChIJ12345', 'Place ID parsed from URL text');
 $result = $resolver->resolve('https://maps.app.goo.gl/abc123');
 $assert($result['valid'] && $result['status'] === 'short_link' && $result['canonical_url'] === null, 'short link recognized without expansion');
 $assert(!$resolver->resolve('http://www.google.com/maps/place/Test')['valid'], 'non-HTTPS URL rejected');
+$assert($resolver->resolve('https://www.google.com:443/maps/place/Test')['valid'], 'standard HTTPS port accepted');
+$assert(!$resolver->resolve('https://www.google.com:8443/maps/place/Test')['valid'], 'nonstandard HTTPS port rejected');
 $assert(!$resolver->resolve('https://google.com.evil.test/maps/place/Test')['valid'], 'spoofed host rejected');
 $assert(!$resolver->resolve('https://example.com/maps/place/Test')['valid'], 'non-Google host rejected');
 $assert(!$resolver->resolve('https://user:pass@google.com/maps/place/Test')['valid'], 'userinfo URL rejected');
