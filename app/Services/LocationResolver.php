@@ -66,9 +66,19 @@ final class LocationResolver
             $placeId = $m[1];
         }
         $lat = $lng = null;
-        $coordinateText = $path . ' ' . (string) ($parts['query'] ?? '') . ' ' . (string) ($parts['fragment'] ?? '');
-        if (preg_match('/@(-?\d{1,3}(?:\.\d+)?),(-?\d{1,3}(?:\.\d+)?)/', $coordinateText, $m)
-            || preg_match('/!3d(-?\d{1,3}(?:\.\d+)?)!4d(-?\d{1,3}(?:\.\d+)?)/', $coordinateText, $m)) {
+        $coordinateText = $path . ' ' . (string) ($parts['fragment'] ?? '');
+        $hasCoordinates = preg_match('~(?:^|/)@(-?\d{1,3}(?:\.\d+)?),(-?\d{1,3}(?:\.\d+)?)~', $path, $m) === 1
+            || preg_match('/!3d(-?\d{1,3}(?:\.\d+)?)!4d(-?\d{1,3}(?:\.\d+)?)/', $coordinateText, $m) === 1;
+        if (!$hasCoordinates) {
+            foreach (['q', 'query', 'destination'] as $key) {
+                $candidate = $query[$key] ?? null;
+                if (is_string($candidate) && preg_match('/^\s*(-?\d{1,3}(?:\.\d+)?)\s*,\s*(-?\d{1,3}(?:\.\d+)?)\s*$/', $candidate, $m)) {
+                    $hasCoordinates = true;
+                    break;
+                }
+            }
+        }
+        if ($hasCoordinates) {
             $candidateLat = (float) $m[1];
             $candidateLng = (float) $m[2];
             if ($candidateLat >= -90 && $candidateLat <= 90 && $candidateLng >= -180 && $candidateLng <= 180) {
