@@ -41,6 +41,12 @@ $assert(!$resolver->resolve('https://user:pass@google.com/maps/place/Test')['val
 $assert(!$resolver->resolve('https://google.com/maps/place/Test' . str_repeat('a', 2050))['valid'], 'oversized URL rejected');
 $result = $resolver->resolve('https://google.com/maps/@91,181,12z');
 $assert($result['valid'] && $result['latitude'] === null && $result['longitude'] === null, 'out-of-range coordinates ignored');
+$result = $resolver->resolve('https://www.google.com/maps/place/Test?tracking=look%4012%2C34#note@56,78');
+$assert($result['valid'] && $result['latitude'] === null && $result['longitude'] === null, 'arbitrary query and fragment text cannot supply coordinates');
+$result = $resolver->resolve('https://www.google.com/maps/search/?api=1&query=12.5%2C-45.6');
+$assert($result['latitude'] === 12.5 && $result['longitude'] === -45.6, 'explicit coordinate query pair is parsed');
+$result = $resolver->resolve('https://www.google.com/maps/place/Test/data=!3d12.5!4d-45.6');
+$assert($result['latitude'] === 12.5 && $result['longitude'] === -45.6, 'structured Maps data coordinates are parsed');
 $result = $resolver->resolve('https://www.google.com/maps/place/Without+ID');
 $assert($result['valid'] && $result['place_id'] === null, 'a valid place URL may not contain a Place ID');
 $assert(!$resolver->resolve('javascript://google.com/maps/place/Test')['valid'], 'active/non-HTTPS schemes rejected');
