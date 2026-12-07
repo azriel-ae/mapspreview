@@ -22,6 +22,9 @@ final class LocationResolver
         if (!is_array($parts) || strtolower((string) ($parts['scheme'] ?? '')) !== 'https' || isset($parts['user']) || isset($parts['pass'])) {
             return $this->invalid('Hanya tautan HTTPS Google Maps yang diterima.');
         }
+        if (isset($parts['port']) && $parts['port'] !== 443) {
+            return $this->invalid('Tautan Google Maps harus menggunakan port HTTPS standar.');
+        }
         $host = strtolower(rtrim((string) ($parts['host'] ?? ''), '.'));
         $path = (string) ($parts['path'] ?? '/');
         $isShort = in_array($host, self::SHORT_HOSTS, true)
