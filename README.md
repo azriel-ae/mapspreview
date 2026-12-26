@@ -32,22 +32,3 @@ Buka `http://127.0.0.1:8080`. Atur `.env` lokal dengan database aplikasi Anda. R
 
 Migrasi hanya menjalankan `CREATE TABLE IF NOT EXISTS`; tidak menjalankan `ALTER` atau `DROP`. Tabel/file upload manual dari instalasi lama sengaja dibiarkan sebagai legacy dan tidak dibaca aplikasi baru. Cleanup menahan proyek kedaluwarsa yang masih terhubung baris foto legacy. Backup dan tinjau data sebelum menghapus legacy secara manual.
 
-## Tes dan operasi
-
-```sh
-php tests/run.php
-php bin/migrate.php --check
-find app public bin tests -name '*.php' -print0 | xargs -0 -n1 php -l
-```
-
-Tes MySQL/HTTP hanya boleh diarahkan ke database disposable `placefolio_test`. Pada `APP_ENV=test`, koneksi aplikasi menolak target selain `placefolio_test` dan mengonfirmasi `SELECT DATABASE()` sebelum write. Contoh:
-
-```sh
-APP_ENV=test DB_NAME=placefolio_test DB_USER=placefolio_test_user DB_PASSWORD='temporary-test-password' php bin/migrate.php
-APP_ENV=test DB_NAME=placefolio_test DB_USER=placefolio_test_user DB_PASSWORD='temporary-test-password' php tests/integration_mysql.php
-APP_ENV=test DB_NAME=placefolio_test DB_USER=placefolio_test_user DB_PASSWORD='temporary-test-password' bash tests/http_smoke.sh
-```
-
-Jangan jalankan tes atau migrasi pada database aplikasi `maps`. Lihat [deployment guide](docs/DEPLOYMENT.md), [arsitektur](docs/ARCHITECTURE.md), dan [hasil kerja terbaru](docs/PROGRESS.md).
-
-Jalankan `php bin/cleanup.php` setiap hari melalui scheduler host. `php bin/storage-report.php` memberi ringkasan read-only. Retensi tujuh hari baru efektif jika cleanup benar-benar berjalan; data legacy tetap ditahan sampai operator menanganinya.
