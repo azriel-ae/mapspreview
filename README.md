@@ -28,7 +28,3 @@ php bin/migrate.php
 php -S 127.0.0.1:8080 -t public public/index.php
 ```
 
-Buka `http://127.0.0.1:8080`. Atur `.env` lokal dengan database aplikasi Anda. Root tanpa password hanya layak untuk development lokal; deployment publik harus memakai akun database terpisah dengan hak minimum, HTTPS, dan `APP_ENV=production`. Jangan unggah `.env` ke document root. Tidak ada API key Google yang perlu dimasukkan.
-
-Migrasi hanya menjalankan `CREATE TABLE IF NOT EXISTS`; tidak menjalankan `ALTER` atau `DROP`. Tabel/file upload manual dari instalasi lama sengaja dibiarkan sebagai legacy dan tidak dibaca aplikasi baru. Cleanup menahan proyek kedaluwarsa yang masih terhubung baris foto legacy. Backup dan tinjau data sebelum menghapus legacy secara manual.
-
