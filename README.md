@@ -12,9 +12,6 @@ Placefolio mempertahankan alur Google Maps URL → pembacaan lokal → proyek an
 
 Tidak ada integrasi Google Maps API aktif, scraping, otomasi akun Google, teks ulasan, identitas reviewer, upload manual, foto contoh, atau tombol download. Endpoint foto lama telah dihapus. Foto individual hanya boleh ditambahkan jika provider membuktikan hak display dan hak download untuk item tersebut.
 
-## Mengapa belum ada foto
-
-Google Business Profile API mempunyai `reviewMediaItems` yang memang terkait dengan review, tetapi hanya dapat dipakai untuk lokasi yang dapat diakses akun terotorisasi. Akses perlu persetujuan proyek dan OAuth; aturan yang diperiksa tidak memberikan hak umum untuk menyalin atau mengunduh foto pelanggan. Sumber Yelp, Tripadvisor, dan Foursquare yang ditinjau bukan sumber foto yang melekat pada ulasan Google dengan hak unduh yang jelas. Detail dan sumber resmi ada di [evaluasi sumber foto](docs/PHOTO-SOURCE-OPTIONS.md).
 
 ## Menjalankan lokal
 
